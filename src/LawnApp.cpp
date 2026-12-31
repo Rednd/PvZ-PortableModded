@@ -32,7 +32,6 @@
 #include "PvzpLib/PvzpLog.h"
 #include "misc/PerfTimer.h"
 #include "Lawn/Board.h"
-#include "Lawn/TrollTest.h"
 #include "Lawn/Plant.h"
 #include "Lawn/Zombie.h"
 #include "Lawn/Cutscene.h"
@@ -80,6 +79,7 @@
 #include "widget/Checkbox.h"
 #include "widget/Dialog.h"
 #include "SexyAppFramework/resource.h"
+#include "Lawn/TrollTest.h"
 
 bool gIsPartnerBuild = false;
 bool gSlowMo = false;
