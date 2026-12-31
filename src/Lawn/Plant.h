@@ -283,6 +283,8 @@ public:
 	int                     CalcRenderOrder();
 	void                    AnimateNuts();
 	void                    SetSleeping(bool theIsAsleep);
+	bool                    IsFrozen();
+	void                    UpdateOverclock();
 	void                    UpdateShooting();
 	void                    DrawShadow(Graphics* g, float theOffsetX, float theOffsetY);
 	void                    UpdateScaredyShroom();

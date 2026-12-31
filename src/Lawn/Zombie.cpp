@@ -2202,6 +2202,7 @@ void Zombie::UpdateZombieGargantuar()
 			{
 				aZombieImp->mPosX = mPosX + mWidth;
 				aZombieImp->StartMindControlled();
+				aZombieImp->mHypnoCounter = mHypnoCounter;
 				aZombieImp->mVelX = -3.0f;
 			}
 			else
@@ -2837,6 +2838,7 @@ ZombieID Zombie::SummonBackupDancer(int theRow, int thePosX)
 
 	aZombie->SetAnimRate(0.0f);
 	aZombie->mMindControlled = mMindControlled;
+	aZombie->mHypnoCounter = mHypnoCounter;
 
 	int aParticleX = static_cast<int>(aZombie->mPosX) + 60;
 	int aParticleY = static_cast<int>(aZombie->mPosY) + 110;
@@ -4548,6 +4550,12 @@ void Zombie::CheckForBoardEdge()
 {
 	if (IsWalkingBackwards() && mPosX > 850.0f)
 	{
+		if (mMindControlled && mHypnoCounter > 0)  // it will turn around, so keep it at the edge
+		{
+			mPosX = 850.0f;
+			return;
+		}
+
 		DieNoLoot();
 		return;
 	}
@@ -4640,6 +4648,15 @@ void Zombie::UpdatePlaying()
 		if (mSpeedUpCounter == 0)
 		{
 			UpdateAnimSpeed();
+		}
+	}
+	// A thrown imp's mVelX is its flight speed, so it changes sides only after landing.
+	if (mHypnoCounter > 0 && !IsDeadOrDying() && mZombiePhase != ZombiePhase::PHASE_IMP_GETTING_THROWN)
+	{
+		mHypnoCounter--;
+		if (mHypnoCounter == 0)
+		{
+			EndMindControlled();
 		}
 	}
 	if (mButteredCounter > 0)
@@ -4846,12 +4863,13 @@ void Zombie::AnimateChewSound()
 	Plant* aPlant = FindPlantTarget(ZombieAttackType::ATTACKTYPE_CHEW);
 	if (aPlant)
 	{
-		if (aPlant->mSeedType == SeedType::SEED_HYPNOSHROOM && !aPlant->mIsAsleep)
+		if (aPlant->mSeedType == SeedType::SEED_HYPNOSHROOM && !aPlant->mIsAsleep && !aPlant->IsFrozen())
 		{
 			mApp->PlayFoley(FoleyType::FOLEY_FLOOP);
 			aPlant->Die();
 
 			StartMindControlled();
+			mHypnoCounter = 500;
 			mApp->AddPvzpParticle(mPosX + 60.0f, mPosY + 40.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_MIND_CONTROL);
 			TrySpawnLevelAward();
 
@@ -7045,6 +7063,17 @@ void Zombie::StartMindControlled()
 	}
 }
 
+// Troll mod: the Hypno-shroom wears off and leaves the zombie three times as fast.
+void Zombie::EndMindControlled()
+{
+	mHypnoCounter = 0;
+	mMindControlled = false;
+	mLastPortalX = -1;
+	StopEating();
+	PickRandomSpeed();
+	ApplySpeedUp(3.0f, -1);
+}
+
 void Zombie::EatPlant(Plant* thePlant)
 {
 	if (mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN)
@@ -7080,22 +7109,22 @@ void Zombie::EatPlant(Plant* thePlant)
 		thePlant->mState == PlantState::STATE_SQUASH_LOOK ||
 		thePlant->mState == PlantState::STATE_SQUASH_PRE_LAUNCH)
 	{
-		if (!thePlant->mIsAsleep)
+		if (!thePlant->mIsAsleep && !thePlant->IsFrozen())
 		{
 			return;
 		}
 	}
-	if (thePlant->mSeedType == SeedType::SEED_POTATOMINE && thePlant->mState != PlantState::STATE_NOTREADY)
+	if (thePlant->mSeedType == SeedType::SEED_POTATOMINE && thePlant->mState != PlantState::STATE_NOTREADY && !thePlant->IsFrozen())
 	{
 		return;
 	}
 
 	bool triggered = false;
-	if (thePlant->mSeedType == SeedType::SEED_BLOVER)
+	if (thePlant->mSeedType == SeedType::SEED_BLOVER && !thePlant->IsFrozen())
 	{
 		triggered = true;
 	}
-	if (thePlant->mSeedType == SeedType::SEED_ICESHROOM  && !thePlant->mIsAsleep)
+	if (thePlant->mSeedType == SeedType::SEED_ICESHROOM  && !thePlant->mIsAsleep && !thePlant->IsFrozen())
 	{
 		triggered = true;
 	}
@@ -8406,28 +8435,11 @@ void Zombie::RemoveIceTrap()
 
 void Zombie::HitIceTrap()
 {
-	bool cold = false;
-	if (mChilledCounter > 0 || mIceTrapCounter != 0)
-	{
-		cold = true;
-	}
-
 	ApplyChill(true);
 	if (!CanBeFrozen())
 		return;
 
-	if (mInPool)
-	{
-		mIceTrapCounter = 300;
-	}
-	else if (cold)
-	{
-		mIceTrapCounter = RandRangeInt(300, 400);
-	}
-	else
-	{
-		mIceTrapCounter = RandRangeInt(400, 600);
-	}
+	mIceTrapCounter = 6000;
 
 	StopZombieSound();
 	if (mZombieType == ZombieType::ZOMBIE_BALLOON)
