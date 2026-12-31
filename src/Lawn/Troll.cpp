@@ -88,6 +88,22 @@ void TrollPlantPlaced(Board* theBoard, Plant* thePlant)
 	case SeedType::SEED_SEASHROOM:
 		StartDaveTip(theBoard);
 		break;
+	case SeedType::SEED_FLOWERPOT:
+		if (Rand(100) == 0)
+		{
+			theBoard->AddZombieInRow(ZombieType::ZOMBIE_GARGANTUAR, thePlant->mRow, Zombie::ZOMBIE_WAVE_DEBUG);
+		}
+		break;
+
+	case SeedType::SEED_MARIGOLD:
+		// One Zomboss at a time: drawing and several attacks only know about the first
+		if (theBoard->GetBossZombie() == nullptr)
+		{
+			Zombie::PreloadZombieResources(ZombieType::ZOMBIE_BOSS);
+			theBoard->AddZombieInRow(ZombieType::ZOMBIE_BOSS, 0, Zombie::ZOMBIE_WAVE_DEBUG);
+		}
+		break;
+
 	default:
 		break;
 	}

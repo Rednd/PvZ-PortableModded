@@ -47,6 +47,8 @@ constexpr const int MAX_GRAVE_STONES = MAX_GRID_SIZE_X * MAX_GRID_SIZE_Y;
 constexpr const int MAX_POOL_GRID_SIZE = 10;
 constexpr const int MAX_RENDER_ITEMS = 2048;
 constexpr const int PROGRESS_METER_COUNTER = 150;
+constexpr const int FOG_BLOVER_TIME = 600;  // total ticks from the Blover blowing until the fog is fully back
+constexpr const int FOG_RETURN_TIME = 100;  // the last part of that, during which the fog rolls back in
 
 class LawnApp;
 class CursorObject;

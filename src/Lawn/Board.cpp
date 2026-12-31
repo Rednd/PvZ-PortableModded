@@ -5670,9 +5670,9 @@ void Board::UpdateGame()
 		{
 			mFogOffset = PvzpAnimateCurveFloat(200, 0, mFogBlownCountDown, aMaxFogOffset, 0, PvzpCurves::CURVE_EASE_OUT);
 		}
-		else if (mFogBlownCountDown < 2000)
+		else if (mFogBlownCountDown < FOG_RETURN_TIME)
 		{
-			mFogOffset = PvzpAnimateCurveFloat(2000, 0, mFogBlownCountDown, aMaxFogOffset, 0, PvzpCurves::CURVE_EASE_OUT);
+			mFogOffset = PvzpAnimateCurveFloat(FOG_RETURN_TIME, 0, mFogBlownCountDown, aMaxFogOffset, 0, PvzpCurves::CURVE_EASE_OUT);
 		}
 		else if (mFogOffset < aMaxFogOffset)
 		{
@@ -7310,7 +7310,7 @@ void Board::ClearFogAroundPlant(Plant* thePlant, int theSize)
 {
 	//int aFogFadeOutSpeed = mFogBlownCountDown >= 2000 ? 40 : mFogBlownCountDown > 0 ? 2 : 6;
 	int aFogFadeOutSpeed = 6;
-	if (mFogBlownCountDown > 0 && mFogBlownCountDown < 2000)
+	if (mFogBlownCountDown > 0 && mFogBlownCountDown < FOG_RETURN_TIME)
 	{
 		aFogFadeOutSpeed = 2;
 	}
@@ -7365,7 +7365,7 @@ void Board::UpdateFog()
 
 	//int aFogFadeInSpeed = mFogBlownCountDown >= 2000 ? 20 : mFogBlownCountDown > 0 ? 1 : 3;
 	int aFogFadeInSpeed = 3;
-	if (mFogBlownCountDown > 0 && mFogBlownCountDown < 2000)
+	if (mFogBlownCountDown > 0 && mFogBlownCountDown < FOG_RETURN_TIME)
 	{
 		aFogFadeInSpeed = 1;
 	}
@@ -7393,7 +7393,7 @@ void Board::UpdateFog()
 
 		if (aPlant->mSeedType == SeedType::SEED_PLANTERN)
 		{
-			ClearFogAroundPlant(aPlant, 4);
+			ClearFogAroundPlant(aPlant, 0);  // troll: only its own tile
 		}
 		else if (aPlant->mSeedType == SeedType::SEED_TORCHWOOD)
 		{
@@ -8439,7 +8439,7 @@ void Board::KeyChar(char theChar)
 	}
 	if (theChar == 'B')
 	{
-		mFogBlownCountDown = 2200;
+		mFogBlownCountDown = FOG_BLOVER_TIME;
 		return;
 	}
 	if (theChar == 't')
