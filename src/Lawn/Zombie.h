@@ -275,6 +275,7 @@ public:
 	void                 ReanimShowTrack(const char* theTrackName, int theRenderGroup);
 	void                 PlayZombieAppearSound();
 	void                            StartMindControlled();
+	void                            EndMindControlled();
 	bool                            IsFlying();
 	void                            DropHead(unsigned int theDamageFlags);
 	bool                            CanTargetPlant(Plant* thePlant, ZombieAttackType theAttackType);

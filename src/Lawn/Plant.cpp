@@ -534,6 +534,49 @@ int Plant::CalcRenderOrder()
 	return Board::MakeRenderOrder(aLayer, mRow, anOrder * 5 - mX + 800);
 }
 
+// Troll mod: the Ice-shroom freezes plants too.
+bool Plant::IsFrozen()
+{
+	return IsInPlay() && mBoard->mPlantFreezeCounter > 0;
+}
+
+// Troll mod: a plant woken by a Coffee Bean gets a second update every tick, then falls back asleep.
+void Plant::UpdateOverclock()
+{
+	if (mOverclockCounter <= 0 || mDead || mSquished || mIsAsleep || IsFrozen())
+		return;
+
+	if (mOverclockCounter > 1)
+	{
+		mOverclockCounter--;
+		UpdateAbilities();
+		if (!mDead)
+		{
+			UpdateReanim();
+		}
+		return;
+	}
+
+	// Time is up, but let an explosion or bungee grab finish first. A shot is dropped: a busy Gloom-shroom never stops shooting.
+	if (NotOnGround() || mState == PlantState::STATE_DOINGSPECIAL || mOnBungeeState != PlantOnBungeeState::NOT_ON_BUNGEE)
+		return;
+
+	mOverclockCounter = 0;
+	mShootingCounter = 0;
+	SetSleeping(true);
+	if (mSeedType == SeedType::SEED_SCAREDYSHROOM)
+	{
+		mState = PlantState::STATE_READY;
+	}
+	Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+	if (aBodyReanim)
+	{
+		aBodyReanim->mLoopType = ReanimLoopType::REANIM_LOOP;
+		aBodyReanim->mLoopCount = 0;
+		aBodyReanim->mAnimRate = RandRangeFloat(10.0f, 15.0f);
+	}
+}
+
 void Plant::SetSleeping(bool theIsAsleep)
 {
 	if (mIsAsleep == theIsAsleep || NotOnGround())
@@ -698,6 +741,16 @@ void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
 			Rect aZombieRect = aZombie->GetZombieRect();
 			if (GetRectOverlap(aAttackRect, aZombieRect) > 0)
 			{
+				// Troll mod: Spikeweed speeds zombies up instead of hurting them, but still pops tyres.
+				if (mSeedType == SeedType::SEED_SPIKEWEED && aZombie->mZombieType != ZombieType::ZOMBIE_ZAMBONI && aZombie->mZombieType != ZombieType::ZOMBIE_CATAPULT)
+				{
+					if (aZombie->mZombieType != ZombieType::ZOMBIE_BOSS)
+					{
+						aZombie->ApplySpeedUp(1.5f, 300);
+					}
+					continue;
+				}
+
 				int aDamage = theDamage;
 				if ((aZombie->mZombieType == ZombieType::ZOMBIE_ZAMBONI || aZombie->mZombieType == ZombieType::ZOMBIE_CATAPULT) &&
 					(TestBit(theDamageFlags, DamageFlags::DAMAGE_SPIKE)))
@@ -1080,6 +1133,18 @@ void Plant::UpdateProductionPlant()
 
 void Plant::UpdateSunShroom()
 {
+	// Troll mod: pays 75 sun at once, then disappears.
+	if (!mApp->IsIZombieLevel() && mApp->mGameMode != GameMode::GAMEMODE_UPSELL && mApp->mGameMode != GameMode::GAMEMODE_INTRO)
+	{
+		mApp->PlayFoley(FoleyType::FOLEY_SPAWN_SUN);
+		for (int i = 0; i < 3; i++)
+		{
+			mBoard->AddCoin(mX, mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
+		}
+		Die();
+		return;
+	}
+
 	Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
 	if (mState == PlantState::STATE_SUNSHROOM_SMALL)
 	{
@@ -2358,7 +2423,7 @@ void Plant::Squish()
 	if (NotOnGround())
 		return;
 
-	if (!mIsAsleep)
+	if (!mIsAsleep && !IsFrozen())
 	{
 		if (mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO ||
 			mSeedType == SeedType::SEED_DOOMSHROOM || mSeedType == SeedType::SEED_ICESHROOM)
@@ -2546,7 +2611,7 @@ void Plant::UpdateAbilities()
 	if (!IsInPlay())
 		return;
 
-	if (mState == PlantState::STATE_DOINGSPECIAL || mSquished)
+	if ((mState == PlantState::STATE_DOINGSPECIAL && !IsFrozen()) || mSquished)
 	{
 		mDisappearCountdown--;
 		if (mDisappearCountdown < 0)
@@ -2555,6 +2620,8 @@ void Plant::UpdateAbilities()
 			return;
 		}
 	}
+	if (IsFrozen())
+		return;
 
 	if (mWakeUpCounter > 0)
 	{
@@ -2566,6 +2633,7 @@ void Plant::UpdateAbilities()
 		if (mWakeUpCounter == 0)
 		{
 			SetSleeping(false);
+			mOverclockCounter = 3000;
 		}
 	}
 
@@ -2707,6 +2775,10 @@ void Plant::UpdateReanimColor()
 	{
 		aColorOverride = Color(255, 64, 64);
 	}
+	else if (IsFrozen())
+	{
+		aColorOverride = Color(75, 75, 255);
+	}
 	else
 	{
 		aColorOverride = Color(255, 255, 255);
@@ -2733,6 +2805,11 @@ void Plant::UpdateReanimColor()
 	{
 		int aGrayness = std::clamp(mEatenFlashCountdown * 3, 0, mImitaterType == SeedType::SEED_IMITATER ? 128 : 255);
 		aBodyReanim->mExtraAdditiveColor = Color(aGrayness, aGrayness, aGrayness);
+		aBodyReanim->mEnableExtraAdditiveDraw = true;
+	}
+	else if (IsFrozen())
+	{
+		aBodyReanim->mExtraAdditiveColor = Color(75, 75, 255);
 		aBodyReanim->mEnableExtraAdditiveDraw = true;
 	}
 	else
@@ -2827,7 +2904,33 @@ void Plant::UpdateReanim()
 		aOffsetY += 80.0f - 80.0f * aScaleFactor;
 	}
 
-	aBodyReanim->Update();
+	if (IsFrozen())
+	{
+		// Update with every rate at zero: attached heads still get positioned, but nothing animates.
+		Reanimation* aReanims[] = { aBodyReanim, mApp->ReanimationTryToGet(mHeadReanimID), mApp->ReanimationTryToGet(mHeadReanimID2),
+			mApp->ReanimationTryToGet(mHeadReanimID3), mApp->ReanimationTryToGet(mBlinkReanimID) };
+		float aRates[std::size(aReanims)];
+		for (size_t i = 0; i < std::size(aReanims); i++)
+		{
+			if (aReanims[i])
+			{
+				aRates[i] = aReanims[i]->mAnimRate;
+				aReanims[i]->mAnimRate = 0.0f;
+			}
+		}
+		aBodyReanim->Update();
+		for (size_t i = 0; i < std::size(aReanims); i++)
+		{
+			if (aReanims[i])
+			{
+				aReanims[i]->mAnimRate = aRates[i];
+			}
+		}
+	}
+	else
+	{
+		aBodyReanim->Update();
+	}
 
 	if (mSeedType == SeedType::SEED_LEFTPEATER)
 	{
@@ -2913,6 +3016,7 @@ void Plant::Update()
 			Die();
 
 		UpdateReanim();
+		UpdateOverclock();
 	}
 }
 
@@ -3458,7 +3562,7 @@ void Plant::UpdateShooting()
 
 void Plant::Animate()
 {
-	if ((mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO) && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
+	if ((mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO) && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN && !IsFrozen())
 	{
 		mShakeOffsetX = RandRangeFloat(-1.0f, 1.0f);
 		mShakeOffsetY = RandRangeFloat(-1.0f, 1.0f);
@@ -3496,7 +3600,10 @@ void Plant::Animate()
 		AnimatePumpkin();
 	}
 
-	UpdateBlink();
+	if (!IsFrozen())
+	{
+		UpdateBlink();
+	}
 
 	if (mAnimPing)
 	{
@@ -4254,6 +4361,7 @@ void Plant::IceZombies()
 	}
 
 	mBoard->mIceTrapCounter = 300;
+	mBoard->mPlantFreezeCounter = 6000;
 	PvzpParticleSystem* aPoolSparklyParticle = mApp->ParticleTryToGet(mBoard->mPoolSparklyParticleID);
 	if (aPoolSparklyParticle)
 	{

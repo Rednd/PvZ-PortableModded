@@ -291,7 +291,8 @@ bool Board::AreEnemyZombiesOnScreen()
 	{
 		if (aZombie->mDead)
 			continue;
-		if (aZombie->mHasHead && !aZombie->IsDeadOrDying() && !aZombie->mMindControlled)
+		// Troll mod: a zombie whose hypnosis will wear off is still an enemy
+		if (aZombie->mHasHead && !aZombie->IsDeadOrDying() && (!aZombie->mMindControlled || aZombie->mHypnoCounter > 0))
 		{
 			return true;
 		}
@@ -3814,6 +3815,7 @@ void Board::MouseDownWithPlant(int x, int y, int theClickCount)
 	// upgrades and wall-nut first aid replace the original plant
 	bool aIsAwake = false;
 	int aWakeUpCounter = 0;
+	int aOverclockCounter = 0;
 	PlantsOnLawn aPlantOnLawn;
 	GetPlantsOnLawn(aGridX, aGridY, &aPlantOnLawn);
 	Plant* aNormalPlant = aPlantOnLawn.mNormalPlant;
@@ -3824,6 +3826,7 @@ void Board::MouseDownWithPlant(int x, int y, int theClickCount)
 		{
 			aIsAwake = !aNormalPlant->mIsAsleep;
 			aWakeUpCounter = aNormalPlant->mWakeUpCounter;
+			aOverclockCounter = aNormalPlant->mOverclockCounter;
 		}
 		aNormalPlant->Die();
 	}
@@ -3882,6 +3885,7 @@ void Board::MouseDownWithPlant(int x, int y, int theClickCount)
 		if (aIsAwake)
 		{
 			aPlant->SetSleeping(false);
+			aPlant->mOverclockCounter = aOverclockCounter;
 		}
 		else
 		{
@@ -4741,9 +4745,6 @@ void Board::PickSpecialGraveStone()
 
 void Board::SpawnZombiesFromPool()
 {
-	if (mIceTrapCounter > 0)
-		return;
-
 	int aCount, aZombiePoints;
 	if (mLevel == 21 || mLevel == 22 || mLevel == 31 || mLevel == 32)
 	{
@@ -4825,9 +4826,6 @@ void Board::BungeeDropZombie(BungeeDropGrid* theBungeeDropGrid, ZombieType theZo
 
 void Board::SpawnZombiesFromSky()
 {
-	if (mIceTrapCounter > 0)
-		return;
-
 	int aCount, aZombiePoints;
 	if (mLevel == 41 || mLevel == 42)
 	{
@@ -5698,6 +5696,11 @@ void Board::UpdateGame()
 				aPoolSparklyParticle->mDontUpdate = false;
 			}
 		}
+	}
+
+	if (mPlantFreezeCounter > 0)
+	{
+		mPlantFreezeCounter--;
 	}
 
 	if (mFogBlownCountDown > 0)
@@ -9279,7 +9282,7 @@ Plant* Board::FindUmbrellaPlant(int theGridX, int theGridY)
 	{
 		if (aPlant->mDead)
 			continue;
-		if (aPlant->mSeedType == SeedType::SEED_UMBRELLA && !aPlant->NotOnGround() && GridInRange(theGridX, theGridY, aPlant->mPlantCol, aPlant->mRow, 1, 1))
+		if (aPlant->mSeedType == SeedType::SEED_UMBRELLA && !aPlant->NotOnGround() && !aPlant->IsFrozen() && GridInRange(theGridX, theGridY, aPlant->mPlantCol, aPlant->mRow, 1, 1))
 		{
 			return aPlant;
 		}
