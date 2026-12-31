@@ -265,7 +265,8 @@ public:
 	void                    GetPeaHeadOffset(int& theOffsetX, int& theOffsetY);
 	bool         MakesSun();
 	static void             DrawSeedType(Graphics* g, SeedType theSeedType, SeedType theImitaterType, DrawVariation theDrawVariation, float thePosX, float thePosY);
-	void                    KillAllPlantsNearDoom();
+	void                    KillAllPlantsInRow(int theRow);
+	void                    DoomClearLawn();
 	bool                    IsOnHighGround();
 	void                    UpdateTorchwood();
 	void                    LaunchStarFruit();

@@ -45,6 +45,10 @@
 #include "Widget/AchievementsScreen.h"
 #include <algorithm>
 #include <format>
+#include <vector>
+
+static constexpr int CHERRY_FUSE_TIME = 2000;
+static constexpr int CHERRY_SWELL_TIME = 100;
 
 constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_PEASHOOTER,        .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PEASHOOTER,    .mPacketIndex = 0,  .mSeedCost = 100, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "PEASHOOTER" },
@@ -320,6 +324,10 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		mStateCountdown = 200;
 		break;
 	case SeedType::SEED_CHERRYBOMB:
+		// Idles through a long fuse; UpdateAbilities starts the swelling for the last part of it
+		if (IsInPlay())
+			mDoSpecialCountdown = CHERRY_FUSE_TIME;
+		break;
 	case SeedType::SEED_JALAPENO:
 	{
 		PVZP_ASSERT(aBodyReanim);
@@ -613,6 +621,7 @@ int Plant::GetDamageRangeFlags(PlantWeapon thePlantWeapon)
 	case SeedType::SEED_JALAPENO:
 	case SeedType::SEED_COBCANNON:
 	case SeedType::SEED_DOOMSHROOM:
+	case SeedType::SEED_MAGNETSHROOM:
 		return 127;
 	case SeedType::SEED_MELONPULT:
 	case SeedType::SEED_CABBAGEPULT:
@@ -2044,13 +2053,14 @@ void Plant::UpdateMagnetShroom()
 		Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 		if (aBodyReanim->mLoopCount > 0)
 		{
-			PlayBodyReanim("anim_nonactive_idle2", ReanimLoopType::REANIM_LOOP, 20, 2.0f);
-			if (mApp->IsIZombieLevel())
+			if (!mApp->IsIZombieLevel())
 			{
-				aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
-				aBodyReanim->mAnimRate = 0.0f;
+				DoSpecial();
+				return;
 			}
 
+			PlayBodyReanim("anim_nonactive_idle2", ReanimLoopType::REANIM_LOOP, 20, 2.0f);
+			aBodyReanim->mAnimRate = 0.0f;
 			mState = PlantState::STATE_MAGNETSHROOM_CHARGING;
 		}
 	}
@@ -2584,6 +2594,12 @@ void Plant::UpdateAbilities()
 	if (mDoSpecialCountdown > 0)
 	{
 		mDoSpecialCountdown--;
+		if (mSeedType == SeedType::SEED_CHERRYBOMB && mDoSpecialCountdown == CHERRY_SWELL_TIME)
+		{
+			EndBlink();
+			PlayBodyReanim("anim_explode", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 0.0f);
+			mApp->PlayFoley(FoleyType::FOLEY_REVERSE_EXPLOSION);
+		}
 		if (mDoSpecialCountdown == 0)
 		{
 			DoSpecial();
@@ -3420,7 +3436,8 @@ void Plant::UpdateShooting()
 
 void Plant::Animate()
 {
-	if ((mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO) && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
+	if ((mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO) && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
+		mDoSpecialCountdown <= CHERRY_SWELL_TIME)
 	{
 		mShakeOffsetX = RandRangeFloat(-1.0f, 1.0f);
 		mShakeOffsetY = RandRangeFloat(-1.0f, 1.0f);
@@ -4277,16 +4294,48 @@ void Plant::BlowAwayFliers()
 	mBoard->mFogBlownCountDown = 4000;
 }
 
-void Plant::KillAllPlantsNearDoom()
+void Plant::KillAllPlantsInRow(int theRow)
 {
 	for (Plant* aPlant : mBoard->mPlants)
 	{
-		if (aPlant->mDead)
-			continue;
-		if (aPlant->mRow == mRow && aPlant->mPlantCol == mPlantCol)
-		{
+		if (!aPlant->mDead && aPlant->mRow == theRow)
 			aPlant->Die();
+	}
+}
+
+void Plant::DoomClearLawn()
+{
+	// The football zombies arrive first, so killing the last zombie of the level can't end it before they show up
+	std::vector<Zombie*> aNewZombies;
+	if (!mBoard->HasLevelAwardDropped())
+	{
+		for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
+		{
+			if (mBoard->RowCanHaveZombieType(aRow, ZombieType::ZOMBIE_FOOTBALL))
+				aNewZombies.push_back(mBoard->AddZombieInRow(ZombieType::ZOMBIE_FOOTBALL, aRow, Zombie::ZOMBIE_WAVE_DEBUG));
 		}
+	}
+
+	for (Zombie* aZombie : mBoard->mZombies)
+	{
+		if (aZombie->mDead || std::find(aNewZombies.begin(), aNewZombies.end(), aZombie) != aNewZombies.end())
+			continue;
+
+		if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+		{
+			if (aZombie->EffectedByDamage(GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY)))
+				aZombie->ApplyBurn();
+			continue;
+		}
+
+		aZombie->mBodyHealth = std::min(aZombie->mBodyHealth, 1799);  // ApplyBurn only wounds zombies with 1800 or more
+		aZombie->ApplyBurn();
+	}
+
+	for (Plant* aPlant : mBoard->mPlants)
+	{
+		if (!aPlant->mDead)
+			aPlant->Die();
 	}
 }
 
@@ -4308,12 +4357,15 @@ void Plant::DoSpecial()
 		break;
 	}
 	case SeedType::SEED_CHERRYBOMB:
+	case SeedType::SEED_MAGNETSHROOM:
 	{
 		mApp->PlayFoley(FoleyType::FOLEY_CHERRYBOMB);
 		mApp->PlayFoley(FoleyType::FOLEY_JUICY);
 
 		if (mBoard->KillAllZombiesInRadius(mRow, aPosX, aPosY, 115, 1, true, aDamageRangeFlags) >= 10)
 			ReportAchievement::GiveAchievement(mApp, Explodonator, true);
+		if (mSeedType == SeedType::SEED_MAGNETSHROOM)
+			mBoard->KillAllPlantsInRadius(aPosX, aPosY, 115);
 
 		mApp->AddPvzpParticle(aPosX, aPosY, static_cast<int>(RenderLayer::RENDER_LAYER_TOP), ParticleEffect::PARTICLE_POWIE);
 		mBoard->ShakeBoard(3, -4);
@@ -4325,8 +4377,7 @@ void Plant::DoSpecial()
 	{
 		mApp->PlaySample(SOUND_DOOMSHROOM);
 
-		mBoard->KillAllZombiesInRadius(mRow, aPosX, aPosY, 250, 3, true, aDamageRangeFlags);
-		KillAllPlantsNearDoom();
+		DoomClearLawn();
 
 		mApp->AddPvzpParticle(aPosX, aPosY, static_cast<int>(RenderLayer::RENDER_LAYER_TOP), ParticleEffect::PARTICLE_DOOM);
 		mBoard->AddACrater(mPlantCol, mRow)->mGridItemCounter = 18000;
@@ -4345,6 +4396,7 @@ void Plant::DoSpecial()
 
 		BurnRow(mRow);
 		mBoard->mIceTimer[mRow] = 20;
+		KillAllPlantsInRow(mRow);
 
 		Die();
 		break;
