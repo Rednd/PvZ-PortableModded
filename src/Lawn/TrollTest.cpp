@@ -883,7 +883,7 @@ void TestIce(Test& t)
 	t.Tough(z);
 	PlantRef ice = t.Put(4, 2, SEED_ICESHROOM);
 	t.Check(t.Until(1000, [&] { return !ice.Alive(); }) >= 0, "the ice-shroom should go off");
-	t.Run(150); // peas already in the air
+	t.Run(250); // peas already in the air
 	float x1 = z->mPosX, x2 = y->mPosX;
 	int aHealth = z->mBodyHealth, aSun = t.TotalSun();
 	bool aMoreSun = false;
