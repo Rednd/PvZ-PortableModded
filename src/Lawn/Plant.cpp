@@ -4412,7 +4412,7 @@ void Plant::DoomClearLawn()
 	{
 		for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
 		{
-			if (mBoard->RowCanHaveZombieType(aRow, ZombieType::ZOMBIE_FOOTBALL))
+			if (mBoard->RowCanHaveZombies(aRow))
 				aNewZombies.push_back(mBoard->AddZombieInRow(ZombieType::ZOMBIE_FOOTBALL, aRow, Zombie::ZOMBIE_WAVE_DEBUG));
 		}
 	}

@@ -2232,6 +2232,9 @@ void Zombie::UpdateZombieGargantuar()
 	if (IsImmobilizied() || !mHasHead)
 		return;
 
+	if (mZombieHeight == ZombieHeight::HEIGHT_IN_TO_POOL || mZombieHeight == ZombieHeight::HEIGHT_OUT_OF_POOL)
+		return;
+
 	if (mHasObject && mBodyHealth < mBodyMaxHealth / 2 && aThrowingDistance > 40.0f)
 	{
 		mZombiePhase = ZombiePhase::PHASE_GARGANTUAR_THROWING;
@@ -3128,6 +3131,10 @@ void Zombie::ReturnToLaneStart()
 		ReanimIgnoreClipRect("Zombie_innerarm3", true);
 		ReanimIgnoreClipRect("Zombie_whitewater", true);
 		ReanimIgnoreClipRect("Zombie_whitewater2", true);
+	}
+	if (mZombieType == ZombieType::ZOMBIE_GARGANTUAR || mZombieType == ZombieType::ZOMBIE_REDEYE_GARGANTUAR)
+	{
+		mZombiePhase = ZombiePhase::PHASE_ZOMBIE_NORMAL;  // it may have been smashing or throwing
 	}
 	StartWalkAnim(0);
 }
@@ -7015,6 +7022,10 @@ void Zombie::CheckForPool()
 	{
 		return;
 	}
+	if (mZombiePhase == ZombiePhase::PHASE_IMP_GETTING_THROWN || mZombiePhase == ZombiePhase::PHASE_IMP_LANDING)
+	{
+		return;
+	}
 	if (mZombieHeight == ZombieHeight::HEIGHT_IN_TO_POOL || mZombieHeight == ZombieHeight::HEIGHT_OUT_OF_POOL)
 	{
 		return;
@@ -8381,7 +8392,12 @@ bool Zombie::ZombieTypeCanGoInPool(ZombieType theZombieType)
 		theZombieType == ZombieType::ZOMBIE_WALLNUT_HEAD ||
 		theZombieType == ZombieType::ZOMBIE_JALAPENO_HEAD ||
 		theZombieType == ZombieType::ZOMBIE_GATLING_HEAD ||
-		theZombieType == ZombieType::ZOMBIE_TALLNUT_HEAD;
+		theZombieType == ZombieType::ZOMBIE_TALLNUT_HEAD ||
+		// troll mod
+		theZombieType == ZombieType::ZOMBIE_FOOTBALL ||
+		theZombieType == ZombieType::ZOMBIE_GARGANTUAR ||
+		theZombieType == ZombieType::ZOMBIE_REDEYE_GARGANTUAR ||
+		theZombieType == ZombieType::ZOMBIE_IMP;
 }
 
 bool Zombie::ZombieTypeCanGoOnHighGround(ZombieType theZombieType)

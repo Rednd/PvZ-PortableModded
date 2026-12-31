@@ -2536,6 +2536,11 @@ bool Board::RowCanHaveZombieType(int theRow, ZombieType theZombieType)
 	{
 		return false;
 	}
+	// Troll mod: these can swim, but waves only send Gargantuars into the pool
+	if (mPlantRow[theRow] == PlantRowType::PLANTROW_POOL && (theZombieType == ZombieType::ZOMBIE_FOOTBALL || theZombieType == ZombieType::ZOMBIE_IMP))
+	{
+		return false;
+	}
 	if (mPlantRow[theRow] == PlantRowType::PLANTROW_HIGH_GROUND && !Zombie::ZombieTypeCanGoOnHighGround(theZombieType))
 	{
 		return false;

@@ -62,7 +62,7 @@ namespace
 				STAT("Firing speed", "2x")
 				STAT("Special", "brings a friend"),
 				"Why so cheap? Repeater looks at his roots. \"There's this guy,\" he says. \"Big guy. Carries a telephone "
-				"pole. He goes wherever I go. Please just plant me and don't look right.\"") },
+				"pole. He goes wherever I go. Please just plant me and don't look up.\"") },
 		{ "PUFF_SHROOM",
 			"Takes down a Gargantuar in one hit. Ignores all others",
 			ALMANAC("Puff-shrooms defeat Gargantuars in a single puff, and do nothing else.",
@@ -193,7 +193,7 @@ namespace
 				AQUATIC
 				NOCTURNAL,
 				"Sea-shroom trained his whole life to fight Gargantuars in the pool. "
-				"\"Any day now,\" he says, scanning the water. Nobody has the heart to tell him.") },
+				"\"Any day now,\" he used to say, scanning the water. Today something very large scanned back.") },
 		{ "PLANTERN",
 			"Lights up the fog, on its own tile",
 			ALMANAC("Planterns let you see through fog, exactly where they're standing.",

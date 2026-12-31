@@ -714,10 +714,17 @@ void TestSnowPea(Test& t)
 void TestRepeater(Test& t)
 {
 	t.Start(DAY);
-	t.Put(2, 2, SEED_REPEATER);
-	t.Run(5);
+	PlantRef r = t.Put(6, 2, SEED_REPEATER);
+	t.Run(1);
 	t.Equal(t.CountGargs(), 1, "gargantuars after planting one repeater");
-	t.Put(2, 4, SEED_REPEATER);
+	for (Zombie* z : t.mBoard->mZombies)
+		if (!z->mDead)
+		{
+			t.Equal(z->mRow, 2, "the gargantuar's lane");
+			t.Between(z->mPosX, r->mX - 20, r->mX + 20, "where it stands (the repeater's own tile)");
+		}
+	t.Check(t.Until(500, [&] { return !r.Alive() || r->mSquished; }) >= 0, "the gargantuar should flatten the repeater");
+	t.Put(6, 4, SEED_REPEATER);
 	t.Run(5);
 	t.Equal(t.CountGargs(), 2, "gargantuars after planting two repeaters");
 	t.Run(300);
@@ -727,13 +734,57 @@ void TestRepeater(Test& t)
 void TestRepeaterPool(Test& t)
 {
 	t.Start(POOL);
-	t.Put(2, 2, SEED_LILYPAD);
-	t.Put(2, 2, SEED_REPEATER);
+	t.Put(5, 2, SEED_LILYPAD);
+	PlantRef r = t.Put(5, 2, SEED_REPEATER);
 	t.Run(5);
 	t.Equal(t.CountGargs(), 1, "gargantuars after planting a repeater in the pool");
 	for (Zombie* z : t.mBoard->mZombies)
 		if (!z->mDead)
-			t.Check(t.mBoard->mPlantRow[z->mRow] == PLANTROW_NORMAL, "the gargantuar should be on a land lane");
+		{
+			t.Equal(z->mRow, 2, "the gargantuar's lane");
+			t.Between(z->mPosX, r->mX - 20, r->mX + 20, "where it stands (the repeater's own tile)");
+			t.Check(z->mInPool, "it should be in the water");
+		}
+	t.Check(t.Until(500, [&] { return !r.Alive() || r->mSquished; }) >= 0, "the gargantuar should flatten the repeater");
+}
+
+// Gargantuars, their imps and football zombies in the pool
+void TestGargantuarPool(Test& t)
+{
+	t.Start(POOL);
+	Board* b = t.mBoard;
+	b->mCurrentWave = 6;
+	t.Check(b->RowCanHaveZombieType(2, ZOMBIE_GARGANTUAR) && b->RowCanHaveZombieType(3, ZOMBIE_REDEYE_GARGANTUAR), "waves may send gargantuars down pool lanes");
+	t.Check(!b->RowCanHaveZombieType(2, ZOMBIE_FOOTBALL), "waves should not send football zombies down pool lanes");
+	b->mCurrentWave = 0;
+	t.Put(4, 2, SEED_LILYPAD);
+	PlantRef p = t.Put(4, 2, SEED_SUNFLOWER);
+	ZombieRef g = t.Zom(ZOMBIE_GARGANTUAR, 2, 780, 0.3f);
+	ZombieRef f = t.Zom(ZOMBIE_FOOTBALL, 3, 780, 0.6f);
+	t.Check(t.Until(3000, [&] { return g->mInPool; }) >= 0, "the gargantuar should walk into the water");
+	t.Run(60);
+	t.Between(g->mAltitude, -41, -39, "how deep it stands");
+	g->TakeDamage(1600, 0U); // below half health it throws its imp
+	t.Check(t.Until(600, [&] { return t.CountZombies(ZOMBIE_IMP, 2) == 1; }) >= 0, "it should throw its imp down the pool lane");
+	ZombieRef i;
+	for (Zombie* z : b->mZombies)
+		if (!z->mDead && z->mZombieType == ZOMBIE_IMP)
+			i = t.Ref(z);
+	t.Check(t.Until(600, [&] { return i->mInPool && i->mZombiePhase == PHASE_ZOMBIE_NORMAL; }) >= 0, "the imp should land and swim");
+	i->DieNoLoot();
+	t.Check(t.Until(4000, [&] { return !p.Alive() || p->mSquished; }) >= 0, "the gargantuar should smash the plant on the lily pad");
+	t.Check(f->mInPool || f->mPosX < 0, "the football zombie should swim");
+	f->DieNoLoot();
+	ZombieRef k = t.Zom(ZOMBIE_REDEYE_GARGANTUAR, 3, 640, 0.3f);
+	t.Run(100);
+	t.Put(5, 3, SEED_TANGLEKELP);
+	t.Check(t.Until(3000, [&] { return k->mPosX > 700; }) >= 0, "tangle kelp should send a gargantuar back");
+	t.Check(t.Until(3000, [&] { return k->mInPool; }) >= 0, "and it should come into the water again");
+	t.Put(6, 2, SEED_LILYPAD);
+	k->DieNoLoot();
+	ZombieRef h = t.Zom(ZOMBIE_GARGANTUAR, 3, 560, 0.0f);
+	t.Put(4, 3, SEED_SEASHROOM)->SetSleeping(false);
+	t.Check(t.Until(1000, [&] { return !h.Alive(); }) >= 0, "a sea-shroom should kill a swimming gargantuar");
 }
 
 void TestThreepeater(Test& t)
@@ -1309,7 +1360,7 @@ void TestSave(Test& t)
 	t.Run(1500);
 }
 
-// Doom-shroom in a level with a pool: football zombies only where they can walk
+// Doom-shroom in a level with a pool: football zombies in the water too
 void TestDoomPool(Test& t)
 {
 	t.Start(POOL);
@@ -1327,8 +1378,18 @@ void TestDoomPool(Test& t)
 	for (int aRow = 0; aRow < 6; aRow++)
 	{
 		bool aPool = t.mBoard->mPlantRow[aRow] == PLANTROW_POOL;
-		t.Equal(t.CountZombies(ZOMBIE_FOOTBALL, aRow), aPool ? 0 : 1, std::format("football zombies in {} lane {}", aPool ? "pool" : "land", aRow + 1));
+		t.Equal(t.CountZombies(ZOMBIE_FOOTBALL, aRow), 1, std::format("football zombies in {} lane {}", aPool ? "pool" : "land", aRow + 1));
 	}
+	t.mKeepSafe = true;
+	int aSwum = 0;
+	t.Until(1500, [&] {
+		int n = 0;
+		for (Zombie* z : t.mBoard->mZombies)
+			n += !z->mDead && z->mZombieType == ZOMBIE_FOOTBALL && z->mInPool;
+		aSwum = std::max(aSwum, n);
+		return aSwum == 2;
+	});
+	t.Equal(aSwum, 2, "football zombies swimming");
 }
 
 // Snow peas speed zombies up, unless they went through a torchwood
@@ -1561,7 +1622,7 @@ const Scenario kScenarios[] = {
 	{ "cherry_bomb", TestCherry }, { "doom_shroom", TestDoom }, { "jalapeno", TestJalapeno }, { "magnet_shroom", TestMagnet },
 	{ "wall_nut", TestWallnut }, { "tall_nut", TestTallnut }, { "pumpkin", TestPumpkin }, { "squash", TestSquash },
 	{ "potato_mine", TestPotato }, { "garlic", TestGarlic }, { "garlic_pool", TestGarlicPool },
-	{ "snow_pea", TestSnowPea }, { "repeater", TestRepeater }, { "repeater_pool", TestRepeaterPool }, { "threepeater", TestThreepeater },
+	{ "snow_pea", TestSnowPea }, { "repeater", TestRepeater }, { "repeater_pool", TestRepeaterPool }, { "gargantuar_pool", TestGargantuarPool }, { "threepeater", TestThreepeater },
 	{ "split_pea", TestSplitPea }, { "fume_shroom", TestFume }, { "starfruit", TestStarfruit }, { "cabbage_pult", TestCabbage },
 	{ "kernel_pult", TestKernel }, { "melon_pult", TestMelon }, { "cactus", TestCactus }, { "torchwood", TestTorchwood },
 	{ "puff_shroom", TestPuff }, { "sea_shroom", TestSeaShroom }, { "sun_shroom", TestSunShroom }, { "sun_shroom_day", TestSunShroomDay },
