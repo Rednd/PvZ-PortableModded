@@ -671,7 +671,7 @@ int Plant::GetDamageRangeFlags(PlantWeapon thePlantWeapon)
 		return 13;
 	case SeedType::SEED_PUFFSHROOM:
 	case SeedType::SEED_SEASHROOM:
-	case SeedType::SEED_FUMESHROOM:
+	case SeedType::SEED_SPLITPEA:
 	case SeedType::SEED_GLOOMSHROOM:
 	case SeedType::SEED_CHOMPER:
 		return 9;
@@ -718,10 +718,10 @@ bool Plant::IsSpiky()
 	return mSeedType == SeedType::SEED_SPIKEWEED || mSeedType == SeedType::SEED_SPIKEROCK;
 }
 
-void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
+void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags, PlantWeapon thePlantWeapon)
 {
-	int aDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
-	Rect aAttackRect = GetPlantAttackRect(PlantWeapon::WEAPON_PRIMARY);
+	int aDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+	Rect aAttackRect = GetPlantAttackRect(thePlantWeapon);
 
 	for (Zombie* aZombie : mBoard->mZombies)
 	{
@@ -790,6 +790,8 @@ PvzpParticleSystem* Plant::AddAttachedParticle(int thePosX, int thePosY, int the
 bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 {
 	Zombie* aZombie = FindTargetZombie(theRow, thePlantWeapon);
+	if (aZombie == nullptr && mSeedType == SeedType::SEED_SPLITPEA)  // a zombie on either side sets off both heads
+		aZombie = FindTargetZombie(theRow, thePlantWeapon == PlantWeapon::WEAPON_PRIMARY ? PlantWeapon::WEAPON_SECONDARY : PlantWeapon::WEAPON_PRIMARY);
 	if (aZombie == nullptr)
 		return false;
 
@@ -919,49 +921,10 @@ bool Plant::FindStarFruitTarget()
 		return true;
 
 	int aDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
-	int aCenterStarX = mX + 40;
-	int aCenterStarY = mY + 40;
-
 	for (Zombie* aZombie : mBoard->mZombies)
 	{
-		if (aZombie->mDead)
-			continue;
-		Rect aZombieRect = aZombie->GetZombieRect();
-		if (aZombie->EffectedByDamage(aDamageRangeFlags))
-		{
-			if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS && mPlantCol >= 5)
-				return true;
-
-			if (aZombie->mRow == mRow)
-			{
-				if (aZombieRect.mX + aZombieRect.mWidth < aCenterStarX)
-					return true;
-			}
-			else
-			{
-				if (aZombie->mZombieType == ZombieType::ZOMBIE_DIGGER)
-					aZombieRect.mWidth += 10;
-
-				float aProjectileTime = Distance2D(aCenterStarX, aCenterStarY, aZombieRect.mX + aZombieRect.mWidth / 2, aZombieRect.mY + aZombieRect.mHeight / 2) / 3.33f;
-				int aZombieHitX = aZombie->ZombieTargetLeadX(aProjectileTime) - aZombieRect.mWidth / 2;
-				if ((aZombieHitX + aZombieRect.mWidth > aCenterStarX) && (aZombieHitX < aCenterStarX))
-					return true;
-
-				int aCenterZombieX = aZombieHitX + aZombieRect.mWidth / 2;
-				int aCenterZombieY = aZombieRect.mY + aZombieRect.mHeight / 2;
-				float angle = RAD_TO_DEG(atan2(aCenterZombieY - aCenterStarY, aCenterZombieX - aCenterStarX));
-				if (abs(aZombie->mRow - mRow) < 2)
-				{
-					if ((angle > 20.0f && angle < 40.0f) || (angle < -25.0f && angle > -45.0f))
-						return true;
-				}
-				else
-				{
-					if ((angle > 25.0f && angle < 35.0f) || (angle < -28.0f && angle > -38.0f))
-						return true;
-				}
-			}
-		}
+		if (!aZombie->mDead && aZombie->EffectedByDamage(aDamageRangeFlags) && aZombie->GetZombieRect().mX < BOARD_WIDTH)
+			return true;
 	}
 
 	return false;
@@ -980,23 +943,15 @@ void Plant::StarFruitFire()
 {
 	mApp->PlayFoley(FoleyType::FOLEY_THROW);
 
-	float aShootAngleX = cos(DEG_TO_RAD(30.0f)) * 3.33f;
-	float aShootAngleY = sin(DEG_TO_RAD(30.0f)) * 3.33f;
 	for (int i = 0; i < 5; i++)
 	{
 		Projectile* aProjectile = mBoard->AddProjectile(mX + 25, mY + 25, mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_STAR);
 		aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
 		aProjectile->mMotionType = ProjectileMotion::MOTION_STAR;
 
-		switch (i)
-		{
-		case 0:     aProjectile->mVelX = -3.33f;         aProjectile->mVelY = 0.0f;             break;
-		case 1:     aProjectile->mVelX = 0.0f;          aProjectile->mVelY = 3.33f;             break;
-		case 2:     aProjectile->mVelX = 0.0f;          aProjectile->mVelY = -3.33f;            break;
-		case 3:     aProjectile->mVelX = aShootAngleX;  aProjectile->mVelY = aShootAngleY;      break;
-		case 4:     aProjectile->mVelX = aShootAngleX;  aProjectile->mVelY = -aShootAngleY;     break;
-		default:    PVZP_ASSERT(false);                                                               break;
-		}
+		float aAngle = RandRangeFloat(0.0f, 2 * PI);
+		aProjectile->mVelX = cos(aAngle) * 3.33f;
+		aProjectile->mVelY = sin(aAngle) * 3.33f;
 	}
 }
 
@@ -1046,10 +1001,6 @@ void Plant::UpdateShooter()
 		if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER)
 		{
 			FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
-		}
-		else if (mSeedType == SeedType::SEED_SPLITPEA)
-		{
-			FindTargetAndFire(mRow, PlantWeapon::WEAPON_SECONDARY);
 		}
 	}
 }
@@ -2932,7 +2883,7 @@ void Plant::UpdateReanim()
 		aBodyReanim->Update();
 	}
 
-	if (mSeedType == SeedType::SEED_LEFTPEATER)
+	if (mSeedType == SeedType::SEED_LEFTPEATER || mSeedType == SeedType::SEED_THREEPEATER)
 	{
 		aOffsetX += 80.0f * aScaleX;
 		aScaleX *= -1.0f;
@@ -3352,10 +3303,13 @@ void Plant::UpdateShooting()
 
 	mShootingCounter--;
 
-	if (mSeedType == SeedType::SEED_FUMESHROOM && mShootingCounter == 15)
+	if (mSeedType == SeedType::SEED_SPLITPEA && mShootingCounter == 15)
 	{
 		int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, mRow, 0);
-		AddAttachedParticle(mX + 85, mY + 31, aRenderPosition, ParticleEffect::PARTICLE_FUMECLOUD);
+		int aOffsetX, aOffsetY;
+		GetPeaHeadOffset(aOffsetX, aOffsetY);
+		AddAttachedParticle(mX + aOffsetX + 30, mY + aOffsetY - 17, aRenderPosition, ParticleEffect::PARTICLE_FUMECLOUD);
+		mApp->AddPvzpParticle(mX + aOffsetX - 42, mY + aOffsetY - 17, aRenderPosition, ParticleEffect::PARTICLE_FUMECLOUD_BACKWARDS);
 	}
 
 	if (mSeedType == SeedType::SEED_GLOOMSHROOM)
@@ -3415,7 +3369,7 @@ void Plant::UpdateShooting()
 		{
 			Reanimation* aHeadBackReanim = mApp->ReanimationTryToGet(mHeadReanimID2);
 			Reanimation* aHeadFrontReanim = mApp->ReanimationTryToGet(mHeadReanimID);
-			if (aHeadFrontReanim->mLoopType == ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD && mLaunchCounter > 25)
+			if (aHeadFrontReanim->mLoopType == ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD)
 			{
 				Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
 			}
@@ -4278,7 +4232,7 @@ void Plant::DrawSeedType(Graphics* g, SeedType theSeedType, SeedType theImitater
 		aOffsetX = -20.0f;
 		aOffsetY = -40.0f;
 	}
-	if (aSeedType == SeedType::SEED_LEFTPEATER)
+	if (aSeedType == SeedType::SEED_LEFTPEATER || aSeedType == SeedType::SEED_THREEPEATER)
 	{
 		aOffsetX += aSeedG.mScaleX * 80.0f;
 		aSeedG.mScaleX *= -1.0f;
@@ -4627,9 +4581,9 @@ void Plant::CobCannonFire(int theTargetX, int theTargetY)
 
 void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon)
 {
-	if (mSeedType == SeedType::SEED_FUMESHROOM)
+	if (mSeedType == SeedType::SEED_SPLITPEA)
 	{
-		DoRowAreaDamage(20, 2U);
+		DoRowAreaDamage(20, 2U, thePlantWeapon);
 		mApp->PlayFoley(FoleyType::FOLEY_FUME);
 		return;
 	}
@@ -4650,7 +4604,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	case SeedType::SEED_PEASHOOTER:
 	case SeedType::SEED_REPEATER:
 	case SeedType::SEED_THREEPEATER:
-	case SeedType::SEED_SPLITPEA:
+	case SeedType::SEED_FUMESHROOM:
 	case SeedType::SEED_GATLINGPEA:
 	case SeedType::SEED_LEFTPEATER:
 		aProjectileType = ProjectileType::PROJECTILE_PEA;
@@ -4758,24 +4712,14 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aOriginX = mX + aOffsetX + 34;
 		aOriginY = mY + aOffsetY - 33;
 	}
-	else if (mSeedType == SeedType::SEED_SPLITPEA)
+	else if (mSeedType == SeedType::SEED_FUMESHROOM)
 	{
-		int aOffsetX, aOffsetY;
-		GetPeaHeadOffset(aOffsetX, aOffsetY);
-		aOriginY = mY + aOffsetY - 33;
-
-		if (thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
-		{
-			aOriginX = mX + aOffsetX - 64;
-		}
-		else
-		{
-			aOriginX = mX + aOffsetX + 24;
-		}
+		aOriginX = mX + 70;
+		aOriginY = mY + 16;
 	}
 	else if (mSeedType == SeedType::SEED_THREEPEATER)
 	{
-		aOriginX = mX + 45;
+		aOriginX = mX + 6;
 		aOriginY = mY + 10;
 	}
 	else if (mSeedType == SeedType::SEED_SCAREDYSHROOM)
@@ -4875,15 +4819,16 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	}
 	else if (mSeedType == SeedType::SEED_THREEPEATER)
 	{
+		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
 		if (theRow < mRow)
 		{
-			aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
+			aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER_BACKWARDS;
 			aProjectile->mVelY = -3.0f;
 			aProjectile->mShadowY += 80.0f;
 		}
 		else if (theRow > mRow)
 		{
-			aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
+			aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER_BACKWARDS;
 			aProjectile->mVelY = 3.0f;
 			aProjectile->mShadowY -= 80.0f;
 		}
@@ -4891,10 +4836,6 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SEASHROOM)
 	{
 		aProjectile->mMotionType = ProjectileMotion::MOTION_PUFF;
-	}
-	else if (mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
-	{
-		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
 	}
 	else if (mSeedType == SeedType::SEED_LEFTPEATER)
 	{
@@ -5325,10 +5266,11 @@ Rect Plant::GetPlantAttackRect(PlantWeapon thePlantWeapon)
 	}
 	else if (thePlantWeapon == PlantWeapon::WEAPON_SECONDARY && mSeedType == SeedType::SEED_SPLITPEA)
 	{
-		aRect = Rect(0, mY, mX + 16, mHeight);
+		aRect = Rect(mX - 320, mY, 340, mHeight);
 	}
 	else switch (mSeedType)
 	{
+	case SeedType::SEED_THREEPEATER:    aRect = Rect(0,             mY,             mX + 16,            mHeight);               break;
 	case SeedType::SEED_LEFTPEATER:     aRect = Rect(0,             mY,             mX,                 mHeight);               break;
 	case SeedType::SEED_SQUASH:         aRect = Rect(mX + 20,       mY,             mWidth - 35,        mHeight);               break;
 	case SeedType::SEED_CHOMPER:        aRect = Rect(mX + 80,       mY,             40,                 mHeight);               break;
@@ -5338,7 +5280,7 @@ Rect Plant::GetPlantAttackRect(PlantWeapon thePlantWeapon)
 	case SeedType::SEED_TORCHWOOD:      aRect = Rect(mX + 50,       mY,             30,                 mHeight);               break;
 	case SeedType::SEED_PUFFSHROOM:
 	case SeedType::SEED_SEASHROOM:      aRect = Rect(mX + 60,       mY,             230,                mHeight);               break;
-	case SeedType::SEED_FUMESHROOM:     aRect = Rect(mX + 60,       mY,             340,                mHeight);               break;
+	case SeedType::SEED_SPLITPEA:       aRect = Rect(mX + 60,       mY,             340,                mHeight);               break;
 	case SeedType::SEED_GLOOMSHROOM:    aRect = Rect(mX - 80,       mY - 80,        240,                240);                   break;
 	case SeedType::SEED_TANGLEKELP:     aRect = Rect(mX,            mY,             mWidth,             mHeight);               break;
 	case SeedType::SEED_CATTAIL:        aRect = Rect(-BOARD_WIDTH,  -BOARD_HEIGHT,  BOARD_WIDTH * 2,    BOARD_HEIGHT * 2);      break;

@@ -69,6 +69,22 @@ void TrollUpdateDaveTip(Board* theBoard)
 	}
 }
 
+// Sends a Gargantuar in from the right, in theRow or else the nearest row it can walk in (they can't swim).
+static void TrollSpawnGargantuar(Board* theBoard, int theRow)
+{
+	for (int aDistance = 0; aDistance < MAX_GRID_SIZE_Y; aDistance++)
+	{
+		for (int aRow : { theRow - aDistance, theRow + aDistance })
+		{
+			if (theBoard->RowCanHaveZombies(aRow) && theBoard->mPlantRow[aRow] != PlantRowType::PLANTROW_POOL)
+			{
+				theBoard->AddZombieInRow(ZombieType::ZOMBIE_GARGANTUAR, aRow, Zombie::ZOMBIE_WAVE_DEBUG);  // does nothing if the board is full
+				return;
+			}
+		}
+	}
+}
+
 void TrollPlantPlaced(Board* theBoard, Plant* thePlant)
 {
 	LawnApp* aApp = theBoard->mApp;
@@ -90,9 +106,7 @@ void TrollPlantPlaced(Board* theBoard, Plant* thePlant)
 		break;
 	case SeedType::SEED_FLOWERPOT:
 		if (Rand(100) == 0)
-		{
-			theBoard->AddZombieInRow(ZombieType::ZOMBIE_GARGANTUAR, thePlant->mRow, Zombie::ZOMBIE_WAVE_DEBUG);
-		}
+			TrollSpawnGargantuar(theBoard, thePlant->mRow);
 		break;
 
 	case SeedType::SEED_MARIGOLD:
@@ -104,6 +118,9 @@ void TrollPlantPlaced(Board* theBoard, Plant* thePlant)
 		}
 		break;
 
+	case SeedType::SEED_REPEATER:
+		TrollSpawnGargantuar(theBoard, thePlant->mRow);
+		break;
 	default:
 		break;
 	}
