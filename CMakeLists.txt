@@ -117,6 +117,7 @@ else()
 endif()
 
 option(PVZ_DEBUG "Enable PVZP_DEBUG macro to enable cheats, hidden features, etc." ${PVZ_DEBUG_DEFAULT})
+option(TROLL_TESTS "Build the automated in-game troll mod tests (-trolltest <scenario>)" OFF)
 option(CONSOLE "Show console on Windows" ${WIN_CONSOLE_DEFAULT})
 option(DO_FIX_BUGS "Define PVZP_DO_FIX_BUGS macro (Community fixes for original game bugs of 1.2.0.1073 GOTY Edition)" OFF)
 
@@ -167,6 +168,7 @@ target_include_directories(pvz-portable PRIVATE
 target_compile_definitions(pvz-portable PRIVATE
 	$<$<BOOL:${PVZ_DEBUG}>:PVZP_DEBUG>
 	$<$<BOOL:${DO_FIX_BUGS}>:PVZP_DO_FIX_BUGS>
+	$<$<BOOL:${TROLL_TESTS}>:PVZP_TROLL_TESTS>
 )
 target_compile_features(pvz-portable PRIVATE cxx_std_20)
 set_target_properties(pvz-portable PROPERTIES CXX_EXTENSIONS OFF)
