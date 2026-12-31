@@ -84,7 +84,7 @@ run_one() {
 		echo "FAIL $name: ended without a result (exit status $status)" >>"$logs/$name.log"
 	fi
 	# in one go, so tests running at the same time do not mix their lines
-	printf '%s\n' "$(echo "[$2]"; grep -ahE "^(PASS|FAIL|  ok) |assertion failed" "$logs/$name.log" | sed "s/^  ok $name: /  ok    /")"
+	printf '%s\n' "$(echo "[$2]"; grep -ahE "^(PASS|FAIL|note:|  ok) |assertion failed" "$logs/$name.log" | sed "s/^  ok $name: /  ok    /")"
 }
 export -f run_one
 export work logs bin game watch
