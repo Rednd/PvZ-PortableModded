@@ -8599,7 +8599,7 @@ void Zombie::ApplyButter()
 	if (mZombieType == ZombieType::ZOMBIE_ZAMBONI || mZombieType == ZombieType::ZOMBIE_BOSS || IsTangleKelpTarget() || IsBobsledTeamWithSled() || IsFlying())
 		return;
 
-	mButteredCounter = 400;
+	mButteredCounter = 100;
 	Zombie* aZombie = mBoard->ZombieTryToGet(mRelatedZombieID);
 	if (aZombie)
 	{

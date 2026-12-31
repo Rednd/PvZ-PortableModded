@@ -103,6 +103,10 @@ public:
 	Plant*                  FindCollisionTargetPlant();
 	void                    ConvertToFireball(int theGridX);
 	void                    ConvertToPea(int theGridX);
+	void                    ConvertToSnowPea(int theGridX);
+	void                    SpikePlantsInFront();
+	void                    HomeLobOnTarget();
+	void                    BounceOffUmbrella(Plant* theUmbrella);
 	bool                    IsSplashDamage(Zombie* theZombie/* = nullptr*/);
 	void                    PlayImpactSound(Zombie* theZombie);
 	bool                    IsZombieHitBySplash(Zombie* theZombie);

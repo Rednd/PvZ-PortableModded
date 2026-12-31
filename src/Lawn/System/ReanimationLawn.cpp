@@ -88,7 +88,7 @@ void ReanimatorCache::DrawReanimatorFrame(Graphics* g, float thePosX, float theP
 	}
 	if (theReanimationType == ReanimationType::REANIM_KERNELPULT)
 	{
-		aReanim.AssignRenderGroupToTrack("Cornpult_butter", RENDER_GROUP_HIDDEN);
+		aReanim.AssignRenderGroupToPrefix("Cornpult_kernal", RENDER_GROUP_HIDDEN);
 	}
 	else if (theReanimationType == ReanimationType::REANIM_SUNFLOWER)
 	{

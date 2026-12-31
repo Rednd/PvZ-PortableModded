@@ -33,6 +33,7 @@
 #include "../PvzpLib/Attachment.h"
 #include "Widget/AchievementsScreen.h"
 #include <algorithm>
+#include <vector>
 #include "../PvzpLib/PvzpCommon.h"
 #include "graphics/Graphics.h"
 
@@ -231,6 +232,17 @@ Zombie* Projectile::FindCollisionTarget()
 		return nullptr;
 
 	Rect aProjectileRect = GetProjectileRect();
+	if (mProjectileType == ProjectileType::PROJECTILE_MELON)  // troll mod: melons only land on the zombie they were aimed at
+	{
+		Zombie* aTarget = mBoard->ZombieTryToGet(mTargetZombieID);
+		if (aTarget && aTarget->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
+		{
+			if (aTarget->mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL && mPosZ <= 45.0f)
+				return nullptr;
+			return GetRectOverlap(aProjectileRect, aTarget->GetZombieRect()) >= 0 ? aTarget : nullptr;
+		}
+	}
+
 	Zombie* aBestZombie = nullptr;
 	int aMinX = 0;
 
@@ -521,8 +533,61 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	}
 }
 
+// Troll mod: steers a melon-pult's melon so that it comes down on its target, whatever lane that is in.
+void Projectile::HomeLobOnTarget()
+{
+	Zombie* aTarget = mBoard->ZombieTryToGet(mTargetZombieID);
+	if (aTarget == nullptr || aTarget->mZombieType == ZombieType::ZOMBIE_BOSS || !aTarget->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
+		return;
+
+	float aTicksLeft = std::max(121 - mProjectileAge, 1);  // Plant::Fire gives lobs a 120 tick flight
+	mVelX = (aTarget->ZombieTargetLeadX(0.0f) - 50.0f - mPosX) / aTicksLeft;  // a melon's hit box is centered 50 px in
+	if (mProjectileAge > 120)
+	{
+		mVelY = 0.0f;
+	}
+	if (aTarget->mRow != mRow)
+	{
+		mVelY += (mBoard->GetPosYBasedOnRow(mPosX, aTarget->mRow) - mBoard->GetPosYBasedOnRow(mPosX, mRow)) / aTicksLeft;
+		mRow = aTarget->mRow;
+	}
+}
+
+// Troll mod: sends a repelled basketball on to a random plant, sparing the umbrella if there is any other.
+void Projectile::BounceOffUmbrella(Plant* theUmbrella)
+{
+	std::vector<Plant*> aTargets;
+	for (Plant* aPlant : mBoard->mPlants)
+	{
+		if (!aPlant->mDead && aPlant != theUmbrella && !aPlant->NotOnGround() &&
+			!(aPlant->mPlantCol == theUmbrella->mPlantCol && aPlant->mRow == theUmbrella->mRow) &&
+			mBoard->GetTopPlantAt(aPlant->mPlantCol, aPlant->mRow, PlantPriority::TOPPLANT_CATAPULT_ORDER) == aPlant)
+		{
+			aTargets.push_back(aPlant);
+		}
+	}
+	Plant* aTarget = aTargets.empty() ? theUmbrella : aTargets[Rand(static_cast<int>(aTargets.size()))];
+
+	// basketballs hit plants once they fall below the height checked in UpdateLobMotion (60, or 100 over water)
+	const float aFlightTime = 120.0f;
+	mRow = aTarget->mRow;
+	float aEndX = aTarget->mX + 20.0f;
+	float aEndZ = mBoard->mPlantRow[mRow] == PlantRowType::PLANTROW_POOL ? 110.0f : 70.0f;
+	float aSlope = mBoard->GetPosYBasedOnRow(aEndX, mRow) - mBoard->GetPosYBasedOnRow(mPosX, mRow);  // UpdateMotion moves this much from Z to Y
+	mVelX = (aEndX - mPosX) / aFlightTime;
+	mVelY = (aTarget->mY + 20.0f - aEndZ - mPosY - aSlope) / aFlightTime;
+	mVelZ = (aEndZ - mPosZ + aSlope) / aFlightTime - mAccZ * (aFlightTime + 1.0f) / 2.0f;
+	mShadowY = aTarget->mY + 67.0f - mVelY * aFlightTime - aSlope;
+	mRicochet = true;
+}
+
 void Projectile::UpdateLobMotion()
 {
+	if (mProjectileType == ProjectileType::PROJECTILE_MELON)
+	{
+		HomeLobOnTarget();
+	}
+
 	if (mProjectileType == ProjectileType::PROJECTILE_COBBIG && mPosZ < -700.0f)
 	{
 		mVelZ = 8.0f;
@@ -542,9 +607,11 @@ void Projectile::UpdateLobMotion()
 	mPosX += mVelX;
 	mPosY += mVelY;
 	mPosZ += mVelZ;
+	mShadowY += mVelY;
 
 	bool isRising = mVelZ < 0.0f;
-	if (isRising && (mProjectileType == ProjectileType::PROJECTILE_BASKETBALL || mProjectileType == ProjectileType::PROJECTILE_COBBIG))
+	// troll mod: melons too, or one aimed at a zombie level with the plant in another lane would hit it on launch
+	if (isRising && (mProjectileType == ProjectileType::PROJECTILE_BASKETBALL || mProjectileType == ProjectileType::PROJECTILE_COBBIG || mProjectileType == ProjectileType::PROJECTILE_MELON))
 	{
 		return;
 	}
@@ -611,7 +678,7 @@ void Projectile::UpdateLobMotion()
 
 	if (aPlant)
 	{
-		Plant* aUmbrellaPlant = mBoard->FindUmbrellaPlant(aPlant->mPlantCol, aPlant->mRow);
+		Plant* aUmbrellaPlant = mRicochet ? nullptr : mBoard->FindUmbrellaPlant(aPlant->mPlantCol, aPlant->mRow);
 		if (aUmbrellaPlant)
 		{
 			if (aUmbrellaPlant->mState == PlantState::STATE_UMBRELLA_REFLECTING)
@@ -619,7 +686,7 @@ void Projectile::UpdateLobMotion()
 				mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
 				int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_TOP, 0, 1);
 				mApp->AddPvzpParticle(mPosX + 20.0f, mPosY + 20.0f, aRenderPosition, ParticleEffect::PARTICLE_UMBRELLA_REFLECT);
-				Die();
+				BounceOffUmbrella(aUmbrellaPlant);
 			}
 			else if (aUmbrellaPlant->mState != PlantState::STATE_UMBRELLA_TRIGGERED)
 			{
@@ -747,8 +814,32 @@ void Projectile::UpdateNormalMotion()
 		mPosY += mVelZ;
 	}
 
+	SpikePlantsInFront();
 	CheckForCollision();
 	CheckForHighGround();
+}
+
+// Troll mod: a cactus spike removes every plant it passes through (only cactuses set mSourceCol on a spike).
+// Pots and lily pads stay, so that whatever they carry isn't left floating.
+void Projectile::SpikePlantsInFront()
+{
+	if (mProjectileType != ProjectileType::PROJECTILE_SPIKE || mMotionType != ProjectileMotion::MOTION_STRAIGHT || mSourceCol < 0)
+		return;
+
+	Rect aProjectileRect(static_cast<int>(mPosX), static_cast<int>(mPosY), mWidth, mHeight);
+	for (Plant* aPlant : mBoard->mPlants)
+	{
+		if (aPlant->mDead || aPlant->mRow != mRow || aPlant->mPlantCol <= mSourceCol || aPlant->NotOnGround())
+			continue;
+		if (aPlant->mSeedType == SeedType::SEED_FLOWERPOT || aPlant->mSeedType == SeedType::SEED_LILYPAD)
+			continue;
+
+		if (GetRectOverlap(aProjectileRect, aPlant->GetPlantRect()) > 8)
+		{
+			mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
+			aPlant->Die();
+		}
+	}
 }
 
 void Projectile::UpdateMotion()
@@ -1254,6 +1345,23 @@ void Projectile::ConvertToPea(int theGridX)
 	mProjectileType = ProjectileType::PROJECTILE_PEA;
 	mHitTorchwoodGridX = theGridX;
 	mApp->PlayFoley(FoleyType::FOLEY_THROW);
+}
+
+// Troll mod: what torchwoods do to peas. Peas that were already frozen only get marked as having passed one.
+void Projectile::ConvertToSnowPea(int theGridX)
+{
+	if (mHitTorchwoodGridX == theGridX)
+		return;
+
+	mHitTorchwoodGridX = theGridX;
+	if (mProjectileType == ProjectileType::PROJECTILE_SNOWPEA)
+		return;
+
+	AttachmentDie(mAttachmentID);
+	mProjectileType = ProjectileType::PROJECTILE_SNOWPEA;
+	PvzpParticleSystem* aParticle = mApp->AddPvzpParticle(mPosX + 8.0f, mPosY + 13.0f, 400000, ParticleEffect::PARTICLE_SNOWPEA_TRAIL);
+	AttachParticle(mAttachmentID, aParticle, 8.0f, 13.0f);
+	mApp->PlayFoley(FoleyType::FOLEY_SNOW_PEA_SPARKLES);
 }
 
 const ProjectileDefinition& Projectile::GetProjectileDef()

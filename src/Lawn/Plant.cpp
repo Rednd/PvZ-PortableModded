@@ -194,6 +194,9 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 			mLaunchCounter = RandRangeInt(300, mLaunchRate / 2);
 		else
 			mLaunchCounter = RandRangeInt(0, mLaunchRate);
+
+		if (mSeedType == SeedType::SEED_MELONPULT)
+			mLaunchCounter = RandRangeInt(0, 1000);  // troll mod: don't sit idle for up to a minute after planting
 	}
 	else
 		mLaunchCounter = 0;
@@ -456,7 +459,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		break;
 	case SeedType::SEED_KERNELPULT:
 		PVZP_ASSERT(aBodyReanim);
-		aBodyReanim->AssignRenderGroupToPrefix("Cornpult_butter", RENDER_GROUP_HIDDEN);
+		aBodyReanim->AssignRenderGroupToPrefix("Cornpult_kernal", RENDER_GROUP_HIDDEN);  // troll mod: always holds butter
 		break;
 	case SeedType::SEED_MAGNETSHROOM:
 		PVZP_ASSERT(aBodyReanim);
@@ -856,13 +859,10 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 		case SeedType::SEED_WINTERMELON:    mShootingCounter = 36;  break;
 		case SeedType::SEED_KERNELPULT:
 		{
-			if (Sexy::Rand(4) == 0)
-			{
-				aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
-				aBodyReanim->AssignRenderGroupToPrefix("Cornpult_butter", RENDER_GROUP_NORMAL);
-				aBodyReanim->AssignRenderGroupToPrefix("Cornpult_kernal", RENDER_GROUP_HIDDEN);
-				mState = PlantState::STATE_KERNELPULT_BUTTER;
-			}
+			// troll mod: butter only (set here too, for plants from older saves)
+			aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
+			aBodyReanim->AssignRenderGroupToPrefix("Cornpult_butter", RENDER_GROUP_NORMAL);
+			aBodyReanim->AssignRenderGroupToPrefix("Cornpult_kernal", RENDER_GROUP_HIDDEN);
 
 			mShootingCounter = 30;
 			break;
@@ -986,9 +986,9 @@ void Plant::UpdateShooter()
 				FindTargetAndFire(mRow, PlantWeapon::WEAPON_SECONDARY);
 			}
 		}
-		else
+		else if (!FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY) && mSeedType == SeedType::SEED_MELONPULT)
 		{
-			FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
+			mLaunchCounter = 1;  // troll mod: stay loaded until a zombie shows up instead of waiting another minute
 		}
 	}
 
@@ -1440,14 +1440,7 @@ void Plant::UpdateTorchwood()
 			Rect aProjectileRect = aProjectile->GetProjectileRect();
 			if (GetRectOverlap(aAttackRect, aProjectileRect) >= 10)
 			{
-				if (aProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA)
-				{
-					aProjectile->ConvertToFireball(mPlantCol);
-				}
-				else if (aProjectile->mProjectileType == ProjectileType::PROJECTILE_SNOWPEA)
-				{
-					aProjectile->ConvertToPea(mPlantCol);
-				}
+				aProjectile->ConvertToSnowPea(mPlantCol);
 			}
 		}
 	}
@@ -3385,17 +3378,21 @@ void Plant::UpdateShooting()
 		else if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT || mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
 		{
 			PlantWeapon aPlantWeapon = PlantWeapon::WEAPON_PRIMARY;
-			if (mState == PlantState::STATE_KERNELPULT_BUTTER)
+			if (mSeedType == SeedType::SEED_KERNELPULT)
 			{
-				Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
-				aBodyReanim->AssignRenderGroupToPrefix("Cornpult_butter", RENDER_GROUP_HIDDEN);
-				aBodyReanim->AssignRenderGroupToPrefix("Cornpult_kernal", RENDER_GROUP_NORMAL);
 				mState = PlantState::STATE_NOTREADY;
 				aPlantWeapon = PlantWeapon::WEAPON_SECONDARY;
 			}
 
 			Zombie* aZombie = FindTargetZombie(mRow, aPlantWeapon);
-			Fire(aZombie, mRow, aPlantWeapon);
+			if (aZombie == nullptr && mSeedType == SeedType::SEED_MELONPULT)
+			{
+				mLaunchCounter = 1;  // troll mod: keep the once-a-minute melon if the target vanished mid-throw
+			}
+			else
+			{
+				Fire(aZombie, mRow, aPlantWeapon);
+			}
 		}
 		else
 		{
@@ -4806,14 +4803,26 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 			aRangeX = 700.0f - aOriginX;
 			aRangeY = 0.0f;
 		}
-		if (aRangeX < 40.0f)
+		float aRowDeltaY = 0.0f;
+		if (mSeedType == SeedType::SEED_MELONPULT && theTargetZombie)
+		{
+			// troll mod: may be in any lane and behind the plant; Projectile::UpdateLobMotion keeps it on target
+			aProjectile->mTargetZombieID = mBoard->ZombieGetID(theTargetZombie);
+			if (theTargetZombie->mZombieType != ZombieType::ZOMBIE_BOSS)
+			{
+				aRowDeltaY = mBoard->GetPosYBasedOnRow(aOriginX, theTargetZombie->mRow) - mBoard->GetPosYBasedOnRow(aOriginX, theRow);
+				aRangeY -= aRowDeltaY;
+				aProjectile->mRow = theTargetZombie->mRow;
+			}
+		}
+		else if (aRangeX < 40.0f)
 		{
 			aRangeX = 40.0f;
 		}
 
 		aProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
 		aProjectile->mVelX = aRangeX / 120.0f;
-		aProjectile->mVelY = 0.0f;
+		aProjectile->mVelY = aRowDeltaY / 120.0f;
 		aProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
 		aProjectile->mAccZ = 0.115f;
 	}
@@ -4840,6 +4849,10 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	else if (mSeedType == SeedType::SEED_LEFTPEATER)
 	{
 		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+	}
+	else if (mSeedType == SeedType::SEED_CACTUS)
+	{
+		aProjectile->mSourceCol = mPlantCol;  // troll mod: the spike removes plants in front of this column
 	}
 	else if (mSeedType == SeedType::SEED_CATTAIL)
 	{
@@ -4892,7 +4905,7 @@ Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
 			}
 		}
 
-		if (mSeedType != SeedType::SEED_CATTAIL)
+		if (mSeedType != SeedType::SEED_CATTAIL && mSeedType != SeedType::SEED_MELONPULT)
 		{
 			if (mSeedType == SeedType::SEED_GLOOMSHROOM)
 			{
@@ -4969,12 +4982,24 @@ Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
 			}
 
 			Rect aZombieRect = aZombie->GetZombieRect();
-			if (!needPortalCheck && GetRectOverlap(aAttackRect, aZombieRect) < -aExtraRange)
+			if (mSeedType == SeedType::SEED_MELONPULT)
+			{
+				if (aZombieRect.mX + aZombieRect.mWidth <= 0 || aZombieRect.mX >= BOARD_WIDTH)
+				{
+					continue;  // troll mod: anywhere on screen will do
+				}
+			}
+			else if (!needPortalCheck && GetRectOverlap(aAttackRect, aZombieRect) < -aExtraRange)
 			{
 				continue;
 			}
 
 			int aWeight = -aZombieRect.mX;
+			if (mSeedType == SeedType::SEED_MELONPULT)
+			{
+				// troll mod: strongest zombie first, closest to the house on a tie
+				aWeight += (aZombie->mBodyHealth + aZombie->mHelmHealth + aZombie->mShieldHealth) * 1000;
+			}
 			if (mSeedType == SeedType::SEED_CATTAIL)
 			{
 				aWeight = -Distance2D(mX + 40.0f, mY + 40.0f, aZombieRect.mX + aZombieRect.mWidth / 2, aZombieRect.mY + aZombieRect.mHeight / 2);
