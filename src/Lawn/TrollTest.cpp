@@ -910,7 +910,7 @@ void TestMelon(Test& t)
 	t.Check(a.Alive(), "the weak zombie in the melon-pult's own lane should still be ignored");
 }
 
-// Dr. Zomboss only takes the usual damage
+// Melons do nothing at all to Dr. Zomboss
 void TestMelonBoss(Test& t)
 {
 	t.Start(DAY);
@@ -919,6 +919,7 @@ void TestMelonBoss(Test& t)
 	t.Equal(t.CountZombies(ZOMBIE_BOSS), 1, "Dr. Zomboss on the lawn");
 	t.mKeepSafe = true;
 	bool aLoaded = false;
+	unsigned int aMelon = 0;
 	int n = t.Until(20000, [&] {
 		// his RV and his zombies would get the melon-pult sooner or later
 		if (!t.mBoard->GetTopPlantAt(0, 2, TOPPLANT_ONLY_NORMAL_POSITION) && t.mBoard->CanPlantAt(0, 2, SEED_MELONPULT) == PLANTING_OK)
@@ -933,13 +934,17 @@ void TestMelonBoss(Test& t)
 			}
 		if (z && z->mZombiePhase == PHASE_BOSS_IDLE)
 			aLoaded = false;
-		return !z || z->mBodyHealth < z->mBodyMaxHealth;
+		for (Projectile* q : t.mBoard->mProjectiles)
+			if (z && !q->mDead && q->mProjectileType == PROJECTILE_MELON && t.mBoard->ZombieTryToGet(q->mTargetZombieID) == z)
+				aMelon = t.mBoard->mProjectiles.DataArrayGetID(q);
+		Projectile* q = aMelon ? t.mBoard->mProjectiles.DataArrayTryToGet(aMelon) : nullptr;
+		return !z || (aMelon && (!q || q->mDead)); // it has landed
 	});
-	t.Check(n >= 0, "a melon should hit Dr. Zomboss once he lowers his head");
+	t.Check(n >= 0 && aMelon, "a melon should be thrown at Dr. Zomboss once he lowers his head");
 	t.Run(300);
 	Zombie* z = t.mBoard->GetBossZombie();
 	if (t.Check(z && !z->IsDeadOrDying(), "he should survive it"))
-		t.Equal(z->mBodyMaxHealth - z->mBodyHealth, 80, "damage of one melon to him");
+		t.Equal(z->mBodyMaxHealth - z->mBodyHealth, 0, "damage of one melon to him");
 }
 
 void TestCactus(Test& t)

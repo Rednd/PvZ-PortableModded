@@ -518,11 +518,14 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	{
 		if (aZombie->mDead)
 			continue;
+		// Troll mod: melons kill whatever they land on, except Dr. Zomboss, who doesn't even notice
+		if (mProjectileType == ProjectileType::PROJECTILE_MELON && aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+			continue;
 		bool aMelonTarget = mProjectileType == ProjectileType::PROJECTILE_MELON && aZombie == theZombie;
 		if (aMelonTarget || IsZombieHitBySplash(aZombie))
 		{
 			unsigned int aDamageFlags = GetDamageFlags(aZombie);
-			if (aMelonTarget && aZombie->mZombieType != ZombieType::ZOMBIE_BOSS)  // troll mod: anyone but Dr. Zomboss is done for
+			if (aMelonTarget)
 			{
 				aZombie->TakeDamage(10000000, aDamageFlags);
 			}
