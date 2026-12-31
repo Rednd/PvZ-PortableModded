@@ -1359,7 +1359,7 @@ void Plant::UpdateScaredyShroom()
 			continue;
 		Rect aZombieRect = aZombie->GetZombieRect();
 		int aDiffY = (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS) ? 0 : (aZombie->mRow - mRow);
-		if (!aZombie->mMindControlled && !aZombie->IsDeadOrDying() && aDiffY <= 1 && aDiffY >= -1 && GetCircleRectOverlap(mX, mY + 20.0f, 120, aZombieRect))
+		if (!aZombie->mMindControlled && !aZombie->IsDeadOrDying() && aDiffY <= 2 && aDiffY >= -2 && GetCircleRectOverlap(mX, mY + 20.0f, 240, aZombieRect))
 		{
 			aHasZombieNearby = true;
 			break;

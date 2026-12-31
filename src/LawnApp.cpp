@@ -32,6 +32,7 @@
 #include "PvzpLib/PvzpLog.h"
 #include "misc/PerfTimer.h"
 #include "Lawn/Board.h"
+#include "Lawn/Troll.h"
 #include "Lawn/Plant.h"
 #include "Lawn/Zombie.h"
 #include "Lawn/Cutscene.h"
@@ -293,7 +294,7 @@ bool LawnApp::CanPauseNow()
 	if (mBoard->mBoardFadeOutCounter >= 0)
 		return false;
 
-	if (mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF)
+	if (mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF && !TrollDaveTipShowing(mBoard))
 		return false;
 
 	if (mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || mGameMode == GameMode::GAMEMODE_TREE_OF_WISDOM)

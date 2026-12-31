@@ -837,6 +837,14 @@ void Projectile::DoImpact(Zombie* theZombie)
 
 		DoSplashDamage(theZombie);
 	}
+	else if (theZombie && mProjectileType == ProjectileType::PROJECTILE_PUFF && mMotionType == ProjectileMotion::MOTION_PUFF)
+	{
+		// Puff-shroom and Sea-shroom: fatal to Gargantuars, harmless to everything else. (Scaredy-shroom puffs fly straight.)
+		if (theZombie->mZombieType == ZombieType::ZOMBIE_GARGANTUAR || theZombie->mZombieType == ZombieType::ZOMBIE_REDEYE_GARGANTUAR)
+		{
+			theZombie->TakeDamage(theZombie->mBodyHealth, GetDamageFlags(theZombie));
+		}
+	}
 	else if (theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);

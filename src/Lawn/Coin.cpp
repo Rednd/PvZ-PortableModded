@@ -21,6 +21,7 @@
 
 #include "Coin.h"
 #include "Board.h"
+#include "Troll.h"
 #include <algorithm>
 #include <iterator>
 #include "Cutscene.h"
@@ -623,7 +624,7 @@ void Coin::UpdateCollected()
 			aDestX = 662;
 			aDestY = 546;
 		}
-		else if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || mApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF)
+		else if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || (mApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF && !TrollDaveTipShowing(mBoard)))
 		{
 			aDestX = 442;
 		}
