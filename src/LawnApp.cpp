@@ -36,6 +36,7 @@
 #include "Lawn/Plant.h"
 #include "Lawn/Zombie.h"
 #include "Lawn/Cutscene.h"
+#include "Lawn/TrollText.h"
 #include "GameConstants.h"
 #include "ProjectVersion.h"
 #include "Lawn/Challenge.h"
@@ -1652,6 +1653,7 @@ void LawnApp::LoadingThreadProc()
 	LoadProperties("properties/default.xml", false, false);
 	LoadProperties("properties/Layout.xml", false, false);
 	LoadProperties("properties/pvz-portable.xml", false, false);
+	TrollApplyText(this);
 
 	if (mTitleScreen)
 	{
