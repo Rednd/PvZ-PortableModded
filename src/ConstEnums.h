@@ -731,6 +731,7 @@ enum ParticleEffect : int32_t
 	PARTICLE_STARBURST,
 	PARTICLE_CREDITS_FOG,
 	PARTICLE_PERSENT_PICK_UP_ARROW,
+	PARTICLE_FUMECLOUD_BACKWARDS,  // same file as PARTICLE_FUMECLOUD, drawn mirrored
 	NUM_PARTICLES
 };
 enum PlantPriority : int32_t
@@ -796,7 +797,8 @@ enum ProjectileMotion : int32_t
 	MOTION_BACKWARDS = 6,  // straight leftward
 	MOTION_STAR = 7,  // diagonal
 	MOTION_FLOAT_OVER = 8,  // slow floating rightward (no collision)
-	MOTION_HOMING = 9
+	MOTION_HOMING = 9,
+	MOTION_THREEPEATER_BACKWARDS = 10  // angled leftward
 };
 enum ProjectileType : int32_t
 {

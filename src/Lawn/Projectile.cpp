@@ -338,9 +338,20 @@ void Projectile::CheckForCollision()
 	}
 }
 
+bool Projectile::IsMovingBackwards() const
+{
+	return mMotionType == ProjectileMotion::MOTION_BACKWARDS || mMotionType == ProjectileMotion::MOTION_THREEPEATER_BACKWARDS;
+}
+
+// A Snow Pea's own shot speeds zombies up. One made from a pea by a Torchwood still chills them.
+bool Projectile::IsSpeedUpPea() const
+{
+	return mProjectileType == ProjectileType::PROJECTILE_SNOWPEA && mHitTorchwoodGridX == -1;
+}
+
 bool Projectile::CantHitHighGround()
 {
-	if (mMotionType == ProjectileMotion::MOTION_BACKWARDS || mMotionType == ProjectileMotion::MOTION_HOMING)
+	if (IsMovingBackwards() || mMotionType == ProjectileMotion::MOTION_HOMING)
 		return false;
 
 	return (
@@ -410,7 +421,7 @@ unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
 	{
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_HITS_SHIELD_AND_BODY), true);
 	}
-	else if (mMotionType == ProjectileMotion::MOTION_LOBBED || mMotionType == ProjectileMotion::MOTION_BACKWARDS)
+	else if (mMotionType == ProjectileMotion::MOTION_LOBBED || IsMovingBackwards())
 	{
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_BYPASSES_SHIELD), true);
 	}
@@ -419,7 +430,7 @@ unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_BYPASSES_SHIELD), true);
 	}
 
-	if (mProjectileType == ProjectileType::PROJECTILE_SNOWPEA || mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
+	if ((mProjectileType == ProjectileType::PROJECTILE_SNOWPEA && !IsSpeedUpPea()) || mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
 	{
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_FREEZE), true);
 	}
@@ -710,9 +721,9 @@ void Projectile::UpdateNormalMotion()
 		}
 		mPosX -= 3.33f;
 	}
-	else if (mMotionType == ProjectileMotion::MOTION_THREEPEATER)
+	else if (mMotionType == ProjectileMotion::MOTION_THREEPEATER || mMotionType == ProjectileMotion::MOTION_THREEPEATER_BACKWARDS)
 	{
-		mPosX += 3.33f;
+		mPosX += mMotionType == ProjectileMotion::MOTION_THREEPEATER ? 3.33f : -3.33f;
 		mPosY += mVelY;
 		mVelY *= 0.97f;
 		mShadowY += mVelY;
@@ -841,6 +852,10 @@ void Projectile::DoImpact(Zombie* theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
 		theZombie->TakeDamage(GetProjectileDef().mDamage, aDamageFlags);
+		if (IsSpeedUpPea() && !theZombie->IsDeadOrDying())
+		{
+			theZombie->ApplySpeedUp(1.5f, 1000);
+		}
 	}
 
 	float aLastPosX = mPosX - mVelX;
@@ -920,7 +935,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 			{
 				aPosY += 60.0f;
 			}
-			if (mMotionType == ProjectileMotion::MOTION_BACKWARDS)
+			if (IsMovingBackwards())
 			{
 				aPosX -= 80.0f;
 			}
@@ -1210,7 +1225,7 @@ void Projectile::ConvertToFireball(int theGridX)
 	float aOffsetX = -25.0f;
 	float aOffsetY = -25.0f;
 	Reanimation* aFirePeaReanim = mApp->AddReanimation(0.0f, 0.0f, 0, ReanimationType::REANIM_FIRE_PEA);
-	if (mMotionType == ProjectileMotion::MOTION_BACKWARDS)
+	if (IsMovingBackwards())
 	{
 		aFirePeaReanim->OverrideScale(-1.0f, 1.0f);
 		aOffsetX += 80.0f;

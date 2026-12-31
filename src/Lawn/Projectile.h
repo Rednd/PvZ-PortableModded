@@ -93,6 +93,8 @@ public:
 	void                    UpdateLobMotion();
 	void                    CheckForHighGround();
 	bool                    CantHitHighGround();
+	bool                    IsMovingBackwards() const;
+	bool                    IsSpeedUpPea() const;
 	void                    DoSplashDamage(Zombie* theZombie);
 	const ProjectileDefinition&   GetProjectileDef();
 	unsigned int            GetDamageFlags(Zombie* theZombie/* = nullptr*/);

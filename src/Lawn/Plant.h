@@ -249,7 +249,7 @@ public:
 	static bool  IsUpgrade(SeedType theSeedtype);
 	void                    UpdateAbilities();
 	void                    Squish();
-	void                    DoRowAreaDamage(int theDamage, unsigned int theDamageFlags);
+	void                    DoRowAreaDamage(int theDamage, unsigned int theDamageFlags, PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
 	int                     GetDamageRangeFlags(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
 	Rect                    GetPlantRect();
 	Rect                    GetPlantAttackRect(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);

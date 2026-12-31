@@ -145,6 +145,7 @@ constinit const ParticleParams gLawnParticleArray[ParticleEffect::NUM_PARTICLES]
 	{ .mParticleEffect = ParticleEffect::PARTICLE_STARBURST, .mParticleFileName = "particles/Starburst.xml" },
 	{ .mParticleEffect = ParticleEffect::PARTICLE_CREDITS_FOG, .mParticleFileName = "particles/Credits_fog.xml" },
 	{ .mParticleEffect = ParticleEffect::PARTICLE_PERSENT_PICK_UP_ARROW, .mParticleFileName = "particles/UpsellArrow.xml" },
+	{ .mParticleEffect = ParticleEffect::PARTICLE_FUMECLOUD_BACKWARDS, .mParticleFileName = "particles/FumeCloud.xml" },
 };  // 0x6A0FF0
 
 bool PvzpParticleLoadADef(PvzpParticleDefinition* theParticleDef, const char* theParticleFileName)
@@ -1042,6 +1043,9 @@ void PvzpParticleEmitter::DrawParticle(Graphics* g, PvzpParticle* theParticle, P
 		);
 		if (aColor.mAlpha > 0)
 		{
+			if (mParticleSystem->mEffectType == ParticleEffect::PARTICLE_FUMECLOUD_BACKWARDS)
+				aParams.mPosX = 2.0f * mSystemCenter.x - aParams.mPosX;
+
 			aParams.mPosX += g->mTransX;
 			aParams.mPosY += g->mTransY;
 
