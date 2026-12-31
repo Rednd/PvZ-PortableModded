@@ -81,6 +81,7 @@
 #include "widget/Checkbox.h"
 #include "widget/Dialog.h"
 #include "SexyAppFramework/resource.h"
+#include "Lawn/TrollTest.h"
 
 bool gIsPartnerBuild = false;
 bool gSlowMo = false;
@@ -1287,6 +1288,10 @@ bool LawnApp::DebugKeyDown(int theKey)
 
 void LawnApp::HandleCmdLineParam(std::string_view theParamName, std::string_view theParamValue)
 {
+#ifdef PVZP_TROLL_TESTS
+	if (TrollTestParam(theParamName, theParamValue))
+		return;
+#endif
 	if (theParamName == "-cheat")
 	{
 #ifdef PVZP_DEBUG
@@ -1559,6 +1564,10 @@ void LawnApp::UpdatePlayTimeStats()
 
 void LawnApp::UpdateFrames()
 {
+#ifdef PVZP_TROLL_TESTS
+	TrollTestFrame(this); // runs the whole scenario and exits once loading has finished
+#endif
+
 	if ((!mActive || mMinimized) && mBoard)
 	{
 		mBoard->ResetFPSStats();

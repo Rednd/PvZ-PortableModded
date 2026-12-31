@@ -56,7 +56,7 @@ template<typename... Args>
 	PvzpAssertReport(theCondition, theFile, theLine, std::vformat(theMsg.get(), std::make_format_args(theArgs...)));
 }
 
-#ifdef PVZP_DEBUG
+#if defined(PVZP_DEBUG) || defined(PVZP_TROLL_TESTS)
 #define PVZP_ASSERT(condition, ...) \
 	do { \
 		if (!static_cast<bool>(condition)) { \
