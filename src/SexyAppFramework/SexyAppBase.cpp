@@ -2616,7 +2616,7 @@ static bool ParamTakesValue(std::string_view theParamName)
 	static constexpr std::string_view kValueParams[] = {
 		"-play", "-playnum", "-playspeed", "-record", "-recnum", "-resdir", "-savedir",
 #ifdef PVZP_TROLL_TESTS
-		"-trolltest", "-trollshot", "-trollseed",
+		"-trolltest", "-trollshot", "-trollseed", "-trollwatch", "-trollprogress",
 #endif
 	};
 	return std::ranges::find(kValueParams, theParamName) != std::end(kValueParams);

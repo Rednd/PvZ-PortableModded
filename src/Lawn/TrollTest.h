@@ -6,6 +6,8 @@
 //   -trolltest list         print scenario names
 //   -trollshot <file.png>   also save the final frame of the board
 //   -trollseed <number>     random seed (default 12345)
+//   -trollwatch <speed>     show the test in the window at this many times normal speed, with its checks
+//   -trollprogress <text>   shown in front of the test's name while watching
 
 #ifdef PVZP_TROLL_TESTS
 

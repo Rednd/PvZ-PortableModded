@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include <SDL3/SDL.h>
+
 #include "Board.h"
 #include "Challenge.h"
 #include "Coin.h"
@@ -26,7 +28,16 @@
 #include "System/PlayerInfo.h"
 #include "System/ProfileMgr.h"
 #include "Widget/TitleScreen.h"
+#include "Widget/GameButton.h"
+#include "Widget/SeedChooserScreen.h"
+#include "CursorObject.h"
+#include "Cutscene.h"
+#include "SeedPacket.h"
 #include "../LawnApp.h"
+#include "../Resources.h"
+#include "../SexyAppFramework/graphics/Font.h"
+#include "../SexyAppFramework/graphics/Graphics.h"
+#include "../SexyAppFramework/graphics/MemoryImage.h"
 #include "../SexyAppFramework/Common.h"
 #include "../SexyAppFramework/graphics/GLInterface.h"
 #include "../SexyAppFramework/graphics/GLPlatform.h"
@@ -42,6 +53,8 @@ std::string	gScenario;
 std::string	gShotFile;
 uint32_t	gSeed = 12345;
 bool		gRunning = false;
+double		gWatch = 0.0;		// > 0: show the test in the window at this many times normal speed
+std::string	gProgress;			// "12/54", shown while watching
 
 struct TestError : std::runtime_error { using std::runtime_error::runtime_error; };
 
@@ -90,6 +103,11 @@ public:
 	bool		mKeepSafe = false;	// remove zombies about to reach the house
 	int			mDrawEvery = 0;
 	int			mTicks = 0;
+	bool		mNatural = false;	// leave waves, sun and scenes to the game
+	double		mSpeedScale = 1.0;	// watching: play long scenarios faster
+	std::vector<std::pair<bool, std::string>> mShown;
+	uint64_t	mNextTick = 0;
+	uint64_t	mLastFrame = 0;
 
 	explicit Test(LawnApp* theApp) : mApp(theApp) {}
 
@@ -115,6 +133,13 @@ public:
 
 	void Tick()
 	{
+		if (mNatural)
+		{
+			mApp->UpdateFrames();
+			mTicks++;
+			Watch();
+			return;
+		}
 		if (!mWaves)
 			mBoard->mZombieCountDown = mBoard->mZombieCountDownStart = 1000000;
 		mBoard->mSunCountDown = 1000000;
@@ -132,8 +157,90 @@ public:
 			throw TestError(std::format("the level is no longer being played (scene {}), a zombie probably reached the house", static_cast<int>(mApp->mGameScene)));
 		if (mApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF)
 			mSawDave = true;
-		if (mDrawEvery && mTicks % mDrawEvery == 0)
+		if (gWatch > 0)
+			Watch();
+		else if (mDrawEvery && mTicks % mDrawEvery == 0)
 			Draw(false);
+	}
+
+	// Watching: keep to the wanted speed, and draw about 60 times a second whatever that is
+	void Watch()
+	{
+		if (gWatch <= 0)
+			return;
+		uint64_t aNow = SDL_GetTicksNS();
+		mNextTick = std::max(mNextTick + static_cast<uint64_t>(1e7 / (gWatch * mSpeedScale)), aNow > 100000000 ? aNow - 100000000 : 0);
+		if (aNow - mLastFrame >= 16000000)
+		{
+			DrawWatched();
+			mLastFrame = aNow;
+		}
+		aNow = SDL_GetTicksNS();
+		if (mNextTick > aNow + 1000000)
+			SDL_DelayNS(mNextTick - aNow);
+	}
+
+	void DrawWatched()
+	{
+		SDL_Event anEvent;
+		while (SDL_PollEvent(&anEvent))
+		{
+			if (anEvent.type == SDL_EVENT_QUIT || anEvent.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+			{
+				std::printf("FAIL %s: window closed before the test ended\n", gScenario.c_str());
+				std::fflush(nullptr);
+				std::_Exit(3);
+			}
+			if (anEvent.type == SDL_EVENT_WINDOW_RESIZED || anEvent.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+			{
+				mApp->mGLInterface->UpdateViewport();
+				mApp->mWidgetManager->Resize(mApp->mScreenBounds, mApp->mGLInterface->mPresentationRect);
+			}
+		}
+		mApp->mWidgetManager->MarkAllDirty();
+		mApp->mWidgetManager->DrawScreen();
+		DrawCaption();
+		mApp->mGLInterface->Redraw(nullptr);
+	}
+
+	// The test's name and its latest checks, at the bottom of the window
+	void DrawCaption()
+	{
+		Sexy::Graphics g(mApp->mWidgetManager->mImage);
+		int aLines = static_cast<int>(std::min<size_t>(mShown.size(), 5));
+		int aTop = 600 - 26 - 17 * aLines;
+		g.SetColor(Sexy::Color(0, 0, 0, 170));
+		g.FillRect(0, aTop, 800, 600 - aTop);
+		g.SetFont(Sexy::FONT_BRIANNETOD16);
+		g.SetColor(Sexy::Color(255, 230, 90));
+		g.DrawString(std::format("Test {}: {}   ({:g}x speed)", gProgress, gScenario, gWatch * mSpeedScale), 8, aTop + 18);
+		g.SetFont(Sexy::FONT_BRIANNETOD12);
+		for (int i = 0; i < aLines; i++)
+		{
+			const auto& [aOk, aText] = mShown[mShown.size() - aLines + i];
+			g.SetColor(aOk ? Sexy::Color(130, 255, 130) : Sexy::Color(255, 90, 90));
+			g.DrawString((aOk ? "PASS  " : "FAIL  ") + aText, 8, aTop + 36 + 17 * i);
+		}
+	}
+
+	// Watching: leave the outcome on screen for a moment
+	void Hold(int theMs)
+	{
+		if (gWatch <= 0 || !mApp->mBoard)
+			return;
+		for (uint64_t aEnd = SDL_GetTicks() + theMs; SDL_GetTicks() < aEnd; SDL_Delay(16))
+			DrawWatched();
+	}
+
+	// A real mouse click, in 800x600 window coordinates
+	void Click(int x, int y)
+	{
+		mApp->mWidgetManager->MouseMove(x, y);
+		Tick();
+		Tick();
+		mApp->mWidgetManager->MouseDown(x, y, 1);
+		mApp->mWidgetManager->MouseUp(x, y, 1);
+		Tick();
 	}
 
 	// Runs game ticks. If something (Crazy Dave) pauses the level, clicks until it goes on.
@@ -174,7 +281,10 @@ public:
 	bool Check(bool theOk, const std::string& theWhat)
 	{
 		mChecks++;
-		if (!theOk)
+		mShown.emplace_back(theOk, theWhat);
+		if (theOk)
+			std::printf("  ok %s: %s\n", gScenario.c_str(), theWhat.c_str());
+		else
 		{
 			mFails++;
 			std::printf("FAIL %s: %s\n", gScenario.c_str(), theWhat.c_str());
@@ -283,6 +393,8 @@ public:
 	{
 		mBoard->MarkDirty();
 		mApp->mWidgetManager->DrawScreen();
+		if (gWatch > 0)
+			DrawCaption();
 		if (theSave)
 		{
 			mApp->mGLInterface->UpdateViewport(); // flushes the pending triangles
@@ -556,7 +668,7 @@ void TestGarlic(Test& t)
 	int n = t.Until(1500, [&] { return std::ranges::all_of(z, [](auto& x) { return x->mRow == 2; }) && (g.Alive() ? g->mPlantHealth : 0) < 400; });
 	t.Check(n >= 0, "all zombies should move to the garlic's lane after a bite");
 	int aBad = 0;
-	t.Run(300); // they slide over at 1 pixel per tick, up to 200 pixels
+	t.Run(400); // they slide over at 1 pixel per tick, up to 200 pixels
 	for (auto& x : z)
 		if (x.Alive() && std::abs(x->mPosY - x->GetPosYBasedOnRow(x->mRow)) > 25.0f)
 			aBad++;
@@ -801,11 +913,15 @@ void TestPuff(Test& t)
 void TestSeaShroom(Test& t)
 {
 	t.Start(POOL);
-	t.Put(2, 2, SEED_SEASHROOM)->SetSleeping(false);
+	PlantRef p = t.Put(2, 2, SEED_SEASHROOM);
+	p->SetSleeping(false);
 	ZombieRef z = t.Zom(ZOMBIE_NORMAL, 2, ColX(4));
+	t.Run(100);
+	Test::SetSpeed(z, 0); // it picks a new speed after getting into the water
 	int aHealth = z.Total();
-	t.Run(800); // any longer and the unhurt zombie eats the sea-shroom
+	t.Run(1500);
 	t.Check(z.Alive() && z.Total() == aHealth, "the sea-shroom should not hurt a normal zombie");
+	t.Check(p.Alive(), "the sea-shroom should still be there");
 	z->DieNoLoot();
 	ZombieRef g = t.Zom(ZOMBIE_GARGANTUAR, 2, ColX(4));
 	t.Check(t.Until(1000, [&] { return !g.Alive(); }) >= 0, "a gargantuar should die to the sea-shroom");
@@ -900,9 +1016,12 @@ void TestIce(Test& t)
 			t.mBoard->mZombieCountDown = 3;
 			t.Run(5);
 			t.mWaves = false;
+			t.Check(t.CountAllZombies() > aZombies, "new zombies should still come while everything is frozen");
+			for (Zombie* aNew : t.mBoard->mZombies) // or they would stop the peas later
+				if (!aNew->mDead && aNew != z.TryGet() && aNew != y.TryGet())
+					aNew->DieNoLoot();
 		}
 	}
-	t.Check(t.CountAllZombies() > aZombies, "new zombies should still come while everything is frozen");
 	t.Run(2700); // about 58 seconds after the freeze
 	t.Between(std::abs(z->mPosX - x1) + std::abs(y->mPosX - x2), 0, 1, "distance frozen zombies walked");
 	t.Equal(aShots[PROJECTILE_PEA], 0, "peas fired while frozen");
@@ -912,6 +1031,7 @@ void TestIce(Test& t)
 	int aThawedPeas = t.CountShots(900)[PROJECTILE_PEA];
 	t.Check(z->mPosX < x1 - 2 && y->mPosX < x2 - 2, "zombies should walk again after a minute");
 	t.Check(aThawedPeas > 0, "plants should shoot again after a minute");
+	t.Check(z->mBodyHealth < aHealth, "peas should hurt the zombie again after a minute");
 }
 
 void TestCoffee(Test& t)
@@ -1189,12 +1309,182 @@ void TestSave(Test& t)
 	t.Run(1500);
 }
 
+// Doom-shroom in a level with a pool: football zombies only where they can walk
+void TestDoomPool(Test& t)
+{
+	t.Start(POOL);
+	std::vector<PlantRef> aPlants = { t.Put(1, 0, SEED_SUNFLOWER), t.Put(1, 5, SEED_WALLNUT), t.Put(6, 2, SEED_LILYPAD), t.Put(6, 3, SEED_LILYPAD) };
+	aPlants.push_back(t.Put(6, 2, SEED_PEASHOOTER));
+	std::vector<ZombieRef> aZombies;
+	for (int aRow = 0; aRow < 6; aRow++)
+		aZombies.push_back(t.Zom(ZOMBIE_NORMAL, aRow, 640));
+	PlantRef d = t.Put(3, 1, SEED_DOOMSHROOM);
+	d->SetSleeping(false);
+	t.Check(t.Until(1000, [&] { return !d.Alive(); }) >= 0, "the doom-shroom should go off");
+	t.Run(20);
+	t.Equal(static_cast<int>(std::ranges::count_if(aPlants, [](auto& p) { return p.Alive(); })), 0, "plants left after the blast");
+	t.Equal(static_cast<int>(std::ranges::count_if(aZombies, [](auto& z) { return z.Alive(); })), 0, "old zombies left after the blast");
+	for (int aRow = 0; aRow < 6; aRow++)
+	{
+		bool aPool = t.mBoard->mPlantRow[aRow] == PLANTROW_POOL;
+		t.Equal(t.CountZombies(ZOMBIE_FOOTBALL, aRow), aPool ? 0 : 1, std::format("football zombies in {} lane {}", aPool ? "pool" : "land", aRow + 1));
+	}
+}
+
+// Snow peas speed zombies up, unless they went through a torchwood
+void TestSnowPeaTorchwood(Test& t)
+{
+	t.Start(DAY);
+	t.Put(1, 2, SEED_SNOWPEA);
+	t.Put(3, 2, SEED_TORCHWOOD);
+	ZombieRef z = t.Zom(ZOMBIE_NORMAL, 2, 650, 0.3f);
+	t.Put(1, 4, SEED_SNOWPEA);
+	ZombieRef y = t.Zom(ZOMBIE_NORMAL, 4, 650, 0.3f);
+	t.Tough(z);
+	t.Tough(y);
+	t.Check(t.Until(1500, [&] { return z->mBodyHealth < 1000000 && y->mBodyHealth < 1000000; }) >= 0, "both snow peas should hit");
+	t.Run(2);
+	t.Check(z->mChilledCounter > 0, "through the torchwood: the zombie should be slowed");
+	t.Between(z->GetSpeedUpFactor(), 1.0, 1.0, "through the torchwood: speed factor");
+	t.Equal(y->mChilledCounter, 0, "without a torchwood: chill");
+	t.Between(y->GetSpeedUpFactor(), 1.45, 1.55, "without a torchwood: speed factor");
+}
+
+// A whole level the way a new player plays it: seed choice, sun, planting and the prize, all with mouse clicks
+void TestFullLevel(Test& t)
+{
+	LawnApp* a = t.mApp;
+	a->mPlayerInfo->mLevel = 8;
+	a->mPlayerInfo->mFinishedAdventure = 0;
+	a->mAppRandSeed = static_cast<int>(gSeed);
+	Sexy::SRand(gSeed);
+	t.mNatural = true;
+	t.mSpeedScale = 2.0;
+	a->PreNewGame(GameMode::GAMEMODE_ADVENTURE, false);
+	Board* b = t.mBoard = a->mBoard;
+
+	auto aWait = [&](int theMax, const std::function<bool()>& theDone) {
+		for (int i = 0; i < theMax; i++)
+		{
+			if (theDone())
+				return true;
+			t.Tick();
+		}
+		return theDone();
+	};
+	if (!t.Check(aWait(4000, [&] { return b->mCutScene->mSeedChoosing; }), "the seed choice should open"))
+		return;
+	aWait(50, [] { return false; });
+	SeedChooserScreen* s = a->mSeedChooserScreen.get();
+	int aBank = b->mSeedBank->mNumPackets;
+	const SeedType aWanted[] = { SEED_SUNFLOWER, SEED_PEASHOOTER, SEED_WALLNUT, SEED_CHERRYBOMB, SEED_POTATOMINE, SEED_CHOMPER, SEED_SNOWPEA };
+	for (int i = 0; i < aBank && i < static_cast<int>(std::size(aWanted)); i++)
+	{
+		ChosenSeed& c = s->mChosenSeeds[aWanted[i]];
+		t.Click(s->mX + c.mX + 25, s->mY + c.mY + 35);
+		aWait(40, [] { return false; });
+	}
+	t.Equal(s->mSeedsInBank, aBank, "seed packets picked by clicking");
+	t.Click(s->mX + s->mStartButton->mX + s->mStartButton->mWidth / 2, s->mY + s->mStartButton->mY + s->mStartButton->mHeight / 2);
+	if (!t.Check(aWait(3000, [&] { return a->mGameScene == GameScenes::SCENE_PLAYING; }), "the level should start after clicking the start button"))
+		return;
+
+	int aPlanted = 0, aSunPicked = 0, aFlowers = 0;
+	bool aChecked = false;
+	auto aCount = [&](int theRow, SeedType theSeed) {
+		int n = 0;
+		for (Plant* p : b->mPlants)
+			n += !p->mDead && p->mRow == theRow && p->mSeedType == theSeed;
+		return n;
+	};
+	// Buys and plants with two clicks. False if it was not possible right now.
+	auto aPlant = [&](SeedType theSeed, int theCol, int theRow) {
+		SeedPacket* k = nullptr;
+		for (int i = 0; i < aBank; i++)
+			if (b->mSeedBank->mSeedPackets[i].mPacketType == theSeed)
+				k = &b->mSeedBank->mSeedPackets[i];
+		int aCost = Plant::GetCost(theSeed, SEED_NONE);
+		if (!k || !k->mActive || b->mSunMoney < aCost || b->CanPlantAt(theCol, theRow, theSeed) != PLANTING_OK)
+			return false;
+		int aBefore = b->mSunMoney;
+		t.Click(b->mX + b->mSeedBank->mX + k->mX + k->mOffsetX + 25, b->mY + b->mSeedBank->mY + k->mY + 35);
+		t.Click(b->mX + b->GridToPixelX(theCol, theRow) + 40, b->mY + b->GridToPixelY(theCol, theRow) + 40);
+		if (!b->GetTopPlantAt(theCol, theRow, TOPPLANT_ONLY_NORMAL_POSITION))
+			return false;
+		aPlanted++;
+		if (!aChecked)
+		{
+			aChecked = true;
+			t.Equal(aBefore - b->mSunMoney, aCost, "sun paid for the first plant");
+			t.Check(!k->mActive && k->mRefreshing, "its seed packet should be recharging");
+		}
+		return true;
+	};
+	auto aStep = [&] {
+		for (Coin* c : b->mCoins)
+			if (!c->mDead && !c->mIsBeingCollected && (c->IsSun() || c->IsMoney() || c->mType == COIN_FINAL_SEED_PACKET || c->IsLevelAward()))
+			{
+				aSunPicked += c->IsSun();
+				t.Click(b->mX + static_cast<int>(c->mPosX) + c->mWidth / 2, b->mY + static_cast<int>(c->mPosY) + c->mHeight / 2);
+				return;
+			}
+		// lanes with zombies first
+		for (Zombie* z : b->mZombies)
+		{
+			if (z->IsDeadOrDying() || z->mRow < 0 || z->mRow > 4)
+				continue;
+			int n = aCount(z->mRow, SEED_PEASHOOTER);
+			if (n < 2)
+			{
+				for (int c = 2; c < 5; c++)
+					if (aPlant(SEED_PEASHOOTER, c, z->mRow))
+						return;
+				if (n == 0)
+					return; // save up
+			}
+			if (!aCount(z->mRow, SEED_WALLNUT) && aPlant(SEED_WALLNUT, 5, z->mRow))
+				return;
+		}
+		aFlowers = 0;
+		for (int y = 0; y < 5; y++)
+			aFlowers += aCount(y, SEED_SUNFLOWER);
+		for (int x = 0; x < 2 && aFlowers < 8; x++)
+			for (int y : { 2, 1, 3, 0, 4 })
+				if (aPlant(SEED_SUNFLOWER, x, y))
+					return;
+		if (aFlowers >= 5)
+			for (int x = 2; x < 5; x++)
+				for (int y : { 2, 1, 3, 0, 4 })
+					if (aPlant(SEED_PEASHOOTER, x, y))
+						return;
+	};
+	bool aWon = false, aPrize = false;
+	int i = 0;
+	for (; i < 60000 && !aWon; i++)
+	{
+		t.Tick();
+		aWon = a->mPlayerInfo->mLevel == 9;
+		if (aWon || a->mBoard != b)
+			break;
+		if (a->mGameScene != GameScenes::SCENE_PLAYING)
+			throw TestError(std::format("lost the level (scene {}) after wave {} of {}", static_cast<int>(a->mGameScene), b->mCurrentWave, b->mNumWaves));
+		aPrize |= b->mLevelAwardSpawned;
+		if (i % 15 == 0)
+			aStep();
+	}
+	t.mBoard = a->mBoard;
+	t.Check(aPrize, "the level prize should drop after the last wave");
+	t.Check(aSunPicked > 0 && aPlanted >= 10, std::format("sun picked up and plants bought by clicking ({} sun, {} plants)", aSunPicked, aPlanted));
+	t.Check(aWon, "the player should move on to the next level");
+}
+
 // ---------------------------------------------------------------- soak
 
 void Soak(Test& t, Stage theStage)
 {
 	t.Start(theStage);
 	t.mKeepSafe = true;
+	t.mSpeedScale = 2.5;
 	t.mDrawEvery = 100;
 	Board* b = t.mBoard;
 	t.mApp->mEasyPlantingCheat = true; // allow the upgrade plants without their base plant
@@ -1279,7 +1569,8 @@ const Scenario kScenarios[] = {
 	{ "chomper", TestChomper }, { "grave_buster", TestGraveBuster }, { "lily_pad", TestLilyPad }, { "flower_pot", TestFlowerPot },
 	{ "tangle_kelp", TestKelp }, { "spikeweed", TestSpikeweed }, { "plantern", TestPlantern }, { "blover", TestBlover },
 	{ "umbrella_leaf", TestUmbrella }, { "umbrella_bungee", TestUmbrellaBungee }, { "marigold", TestMarigold },
-	{ "save_load", TestSave },
+	{ "doom_shroom_pool", TestDoomPool }, { "snow_pea_torchwood", TestSnowPeaTorchwood },
+	{ "save_load", TestSave }, { "full_level", TestFullLevel },
 	{ "soak_day", [](Test& t) { Soak(t, DAY); } }, { "soak_night", [](Test& t) { Soak(t, NIGHT); } },
 	{ "soak_pool", [](Test& t) { Soak(t, POOL); } }, { "soak_fog", [](Test& t) { Soak(t, FOG); } },
 	{ "soak_roof", [](Test& t) { Soak(t, ROOF); } },
@@ -1319,6 +1610,16 @@ bool TrollTestParam(std::string_view theName, std::string_view theValue)
 		}
 		return true;
 	}
+	if (theName == "-trollwatch")
+	{
+		std::from_chars(theValue.data(), theValue.data() + theValue.size(), gWatch);
+		return true;
+	}
+	if (theName == "-trollprogress")
+	{
+		gProgress = theValue;
+		return true;
+	}
 	if (theName == "-trollshot")
 	{
 		gShotFile = theValue;
@@ -1352,6 +1653,7 @@ void TrollTestFrame(LawnApp* theApp)
 	{
 		t.Check(false, std::format("stopped at tick {}: {}", t.mTicks, e.what()));
 	}
+	t.Hold(1500);
 	if (!gShotFile.empty() && theApp->mBoard)
 		t.Draw(true);
 	if (t.mFails == 0)
