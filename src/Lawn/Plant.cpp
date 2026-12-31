@@ -301,9 +301,12 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		mBlinkCountdown = 1000 + Sexy::Rand(1000);
 		break;
 	case SeedType::SEED_TALLNUT:
-		mPlantHealth = 8000;
+		mPlantHealth = 2000;
 		mHeight = 80;
 		mBlinkCountdown = 1000 + Sexy::Rand(1000);
+		break;
+	case SeedType::SEED_SQUASH:
+		mPlantHealth = 4000;
 		break;
 	case SeedType::SEED_GARLIC:
 		PVZP_ASSERT(aBodyReanim);
@@ -401,7 +404,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		break;
 	case SeedType::SEED_PUMPKINSHELL:
 	{
-		mPlantHealth = 4000;
+		mPlantHealth = 8000;
 		mWidth = 120;
 
 		PVZP_ASSERT(aBodyReanim);
@@ -1144,6 +1147,43 @@ void Plant::PlayBodyReanim(const char* theTrackName, ReanimLoopType theLoopType,
 	aBodyReanim->SetFramesForLayer(theTrackName);
 }
 
+// Troll mod: a planted wall-nut starts as a weak sprout and grows up like a potato mine arming
+static constexpr int WALLNUT_SPROUT_TIME = 1500;
+static constexpr int WALLNUT_GROW_TIME = 100;  // the last part of the sprout time, spent growing to full size
+static constexpr int WALLNUT_SPROUT_HEALTH = 300;
+
+void Plant::StartWallnutSprout()
+{
+	mState = PlantState::STATE_NOTREADY;
+	mStateCountdown = WALLNUT_SPROUT_TIME;
+	mPlantHealth = WALLNUT_SPROUT_HEALTH;
+	mPlantMaxHealth = WALLNUT_SPROUT_HEALTH;
+	UpdateReanim();
+}
+
+bool Plant::IsSproutingWallnut()
+{
+	return mSeedType == SeedType::SEED_WALLNUT && IsInPlay() && mPlantMaxHealth == WALLNUT_SPROUT_HEALTH;
+}
+
+void Plant::UpdateWallnut()
+{
+	if (!IsSproutingWallnut())
+		return;
+
+	if (mStateCountdown == WALLNUT_GROW_TIME)
+	{
+		mApp->AddPvzpParticle(mX + mWidth / 2, mY + mHeight / 2, mRenderOrder, ParticleEffect::PARTICLE_POTATO_MINE_RISE);
+		mApp->PlayFoley(FoleyType::FOLEY_DIRT_RISE);
+	}
+	else if (mStateCountdown == 0)
+	{
+		mState = PlantState::STATE_READY;
+		mPlantMaxHealth = mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME ? 8000 : 4000;
+		mPlantHealth = mPlantMaxHealth;
+	}
+}
+
 void Plant::UpdatePotato()
 {
 	Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
@@ -1181,17 +1221,11 @@ void Plant::UpdatePotato()
 	}
 	else if (mState == PlantState::STATE_POTATO_ARMED)
 	{
-		if (FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY))
+		// Troll mod: an armed mine never explodes; biting it makes the zombie change lanes (see Zombie::AnimateChewSound)
+		Reanimation* aLightReanim = mApp->ReanimationTryToGet(mLightReanimID);
+		if (aLightReanim)
 		{
-			DoSpecial();
-		}
-		else
-		{
-			Reanimation* aLightReanim = mApp->ReanimationTryToGet(mLightReanimID);
-			if (aLightReanim)
-			{
-				aLightReanim->mFrameCount = PvzpAnimateCurve(200, 50, DistanceToClosestZombie(), 10, 3, PvzpCurves::CURVE_LINEAR);
-			}
+			aLightReanim->mFrameCount = PvzpAnimateCurve(200, 50, DistanceToClosestZombie(), 10, 3, PvzpCurves::CURVE_LINEAR);
 		}
 	}
 }
@@ -2332,11 +2366,6 @@ void Plant::Squish()
 			DoSpecial();
 			return;
 		}
-		else if (mSeedType == SeedType::SEED_POTATOMINE && mState != PlantState::STATE_NOTREADY)
-		{
-			DoSpecial();
-			return;
-		}
 	}
 
 	if (mSeedType == SeedType::SEED_SQUASH && mState != PlantState::STATE_NOTREADY)
@@ -2554,7 +2583,8 @@ void Plant::UpdateAbilities()
 		return;
 	}
 
-	if (mSeedType == SeedType::SEED_SQUASH)                                                     UpdateSquash();
+	// Troll mod: the squash never jumps, it is just another wall
+	if (mSeedType == SeedType::SEED_WALLNUT)                                                    UpdateWallnut();
 	else if (mSeedType == SeedType::SEED_DOOMSHROOM)                                            UpdateDoomShroom();
 	else if (mSeedType == SeedType::SEED_ICESHROOM)                                             UpdateIceShroom();
 	else if (mSeedType == SeedType::SEED_CHOMPER)                                               UpdateChomper();
@@ -2777,6 +2807,14 @@ void Plant::UpdateReanim()
 		aScaleY = 0.8f;
 		aOffsetX += 12.0f;
 		aOffsetY += 12.0f;
+	}
+	if (IsSproutingWallnut())
+	{
+		float aGrowScale = PvzpAnimateCurveFloat(WALLNUT_GROW_TIME, 0, mStateCountdown, 0.4f, 1.0f, PvzpCurves::CURVE_EASE_IN_OUT);
+		aOffsetX += 40.0f * aScaleX * (1.0f - aGrowScale);
+		aOffsetY += 80.0f * aScaleY * (1.0f - aGrowScale);
+		aScaleX *= aGrowScale;
+		aScaleY *= aGrowScale;
 	}
 	if (mState == PlantState::STATE_GRAVEBUSTER_EATING)
 	{
@@ -3835,6 +3873,10 @@ void Plant::DrawShadow(Sexy::Graphics* g, float theOffsetX, float theOffsetY)
 			aShadowOffsetY += mBoard->GridToPixelY(mPlantCol, mRow) - mY;
 		}
 		aShadowOffsetY += 5.0f;
+	}
+	else if (IsSproutingWallnut())
+	{
+		aScale = 0.5f;
 	}
 	else if (mSeedType == SeedType::SEED_PUFFSHROOM)
 	{

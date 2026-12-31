@@ -280,6 +280,9 @@ public:
 	void                    UpdateDoomShroom();
 	void                    UpdateIceShroom();
 	void                    UpdatePotato();
+	void                    StartWallnutSprout();
+	bool                    IsSproutingWallnut();
+	void                    UpdateWallnut();
 	int                     CalcRenderOrder();
 	void                    AnimateNuts();
 	void                    SetSleeping(bool theIsAsleep);

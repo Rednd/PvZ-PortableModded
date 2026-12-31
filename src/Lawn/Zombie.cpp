@@ -31,6 +31,7 @@
 #include "LawnMower.h"
 #include "Challenge.h"
 #include "Projectile.h"
+#include "Troll.h"
 #include "../LawnApp.h"
 #include "../Resources.h"
 #include "System/PlayerInfo.h"
@@ -4831,10 +4832,6 @@ void Zombie::UpdateYuckyFace()
 		{
 			SetRow((Rand(2) == 0) ? (mRow + 1) : (mRow - 1));
 		}
-		else
-		{
-			PVZP_ASSERT(false);
-		}
 	}
 }
 
@@ -4861,6 +4858,11 @@ void Zombie::AnimateChewSound()
 		}
 		else if (aPlant->mSeedType == SeedType::SEED_GARLIC)
 		{
+			mApp->PlayFoley(FoleyType::FOLEY_CHOMP);
+			TrollGarlicBitten(mBoard, aPlant);
+		}
+		else if (aPlant->mSeedType == SeedType::SEED_POTATOMINE && aPlant->mState == PlantState::STATE_POTATO_ARMED)
+		{
 			if (!mYuckyFace)
 			{
 				mYuckyFace = true;
@@ -4871,7 +4873,8 @@ void Zombie::AnimateChewSound()
 		}
 		else
 		{
-			if (aPlant->mSeedType == SeedType::SEED_WALLNUT || aPlant->mSeedType == SeedType::SEED_TALLNUT || aPlant->mSeedType == SeedType::SEED_PUMPKINSHELL)
+			if (aPlant->mSeedType == SeedType::SEED_WALLNUT || aPlant->mSeedType == SeedType::SEED_TALLNUT || aPlant->mSeedType == SeedType::SEED_PUMPKINSHELL ||
+				aPlant->mSeedType == SeedType::SEED_SQUASH)
 			{
 				mApp->PlayFoley(FoleyType::FOLEY_CHOMP_SOFT);
 			}
@@ -6387,7 +6390,7 @@ bool Zombie::CanTargetPlant(Plant* thePlant, ZombieAttackType theAttackType)
 	if (theAttackType == ZombieAttackType::ATTACKTYPE_DRIVE_OVER)
 	{
 		if (thePlant->mSeedType == SeedType::SEED_CHERRYBOMB || thePlant->mSeedType == SeedType::SEED_JALAPENO ||
-			thePlant->mSeedType == SeedType::SEED_BLOVER || thePlant->mSeedType == SeedType::SEED_SQUASH)
+			thePlant->mSeedType == SeedType::SEED_BLOVER)
 		{
 			return false;
 		}
@@ -7085,11 +7088,6 @@ void Zombie::EatPlant(Plant* thePlant)
 			return;
 		}
 	}
-	if (thePlant->mSeedType == SeedType::SEED_POTATOMINE && thePlant->mState != PlantState::STATE_NOTREADY)
-	{
-		return;
-	}
-
 	bool triggered = false;
 	if (thePlant->mSeedType == SeedType::SEED_BLOVER)
 	{
