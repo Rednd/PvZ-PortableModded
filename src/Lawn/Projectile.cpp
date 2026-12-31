@@ -518,10 +518,15 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	{
 		if (aZombie->mDead)
 			continue;
-		if (IsZombieHitBySplash(aZombie))
+		bool aMelonTarget = mProjectileType == ProjectileType::PROJECTILE_MELON && aZombie == theZombie;
+		if (aMelonTarget || IsZombieHitBySplash(aZombie))
 		{
 			unsigned int aDamageFlags = GetDamageFlags(aZombie);
-			if (aZombie == theZombie)
+			if (aMelonTarget)  // troll mod: whatever it is, it's done for
+			{
+				aZombie->TakeDamage(10000000, aDamageFlags);
+			}
+			else if (aZombie == theZombie)
 			{
 				aZombie->TakeDamage(aOriginalDamage, aDamageFlags);
 			}

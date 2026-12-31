@@ -295,9 +295,9 @@ namespace
 				"Marigold has a new boyfriend. He has a degree, a big house and an even bigger robot. \"You'll love "
 				"him,\" she says. \"He's coming straight over. He'll need the whole lawn.\"") },
 		{ "MELON_PULT",
-			"Hits the strongest zombie on the lawn, once a minute",
+			"Destroys the strongest zombie on the lawn, once a minute",
 			ALMANAC("Melon-pults hurl a melon at the strongest zombie, wherever it is.",
-				STAT("Damage", "heavy")
+				STAT("Damage", "total (light to those nearby)")
 				STAT("Range", "the entire lawn")
 				STAT("Firing speed", "once a minute"),
 				"\"You can't rush quality,\" says Melon-pult, polishing the melon. \"Is that lane being overrun? I see. "

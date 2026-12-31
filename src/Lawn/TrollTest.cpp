@@ -895,14 +895,50 @@ void TestMelon(Test& t)
 	PlantRef p = t.Put(0, 2, SEED_MELONPULT);
 	t.Equal(p->mLaunchRate, 6000, "melon-pult launch rate");
 	ZombieRef a = t.Zom(ZOMBIE_NORMAL, 2, 500);
-	ZombieRef g = t.Zom(ZOMBIE_GARGANTUAR, 4, 700);
-	ZombieRef b = t.Zom(ZOMBIE_PAIL, 0, 600);
-	int aHealth = g.Total(), aFull = b.Total();
-	auto aShots = t.CountShots(18500);
-	t.Between(aShots[PROJECTILE_MELON], 3, 4, "melons in 185 seconds");
-	t.Check(g.Total() < aHealth, "the melon should hit the gargantuar two lanes away");
-	t.Check(a.Alive() && a->mBodyHealth == 270, "the weak zombie in the melon-pult's own lane should be ignored");
-	t.Equal(b.Total(), aFull, "health of the buckethead");
+	ZombieRef r = t.Zom(ZOMBIE_REDEYE_GARGANTUAR, 4, 700);
+	ZombieRef n = t.Zom(ZOMBIE_DOOR, 4, 690);
+	ZombieRef b = t.Zom(ZOMBIE_FOOTBALL, 0, 600);
+	int aNear = n.Total(), aFull = b.Total();
+	int aPartial = 0;
+	int aFirst = t.Until(1300, [&] { if (r.Alive() && r.Total() < 6000) aPartial++; return !r.Alive(); });
+	t.Check(aFirst >= 0, "the first melon should kill the red-eyed gargantuar two lanes away");
+	t.Equal(aPartial, 0, "ticks it was hurt but not dead (should be one hit)");
+	t.Check(n.Alive() && n.Total() < aNear, "a zombie next to it should only be hurt");
+	t.Check(b.Alive() && b.Total() == aFull && a.Alive() && a->mBodyHealth == 270, "zombies elsewhere should be ignored");
+	int aSecond = t.Until(6500, [&] { return !b.Alive(); });
+	t.Between(aSecond, 5700, 6300, "ticks until the second melon kills the football zombie through its helmet");
+	t.Check(a.Alive(), "the weak zombie in the melon-pult's own lane should still be ignored");
+}
+
+// Dr. Zomboss is a zombie too
+void TestMelonBoss(Test& t)
+{
+	t.Start(DAY);
+	t.Put(0, 0, SEED_MARIGOLD);
+	t.Run(5);
+	t.Equal(t.CountZombies(ZOMBIE_BOSS), 1, "Dr. Zomboss on the lawn");
+	t.mKeepSafe = true;
+	bool aPartial = false, aLoaded = false;
+	int n = t.Until(20000, [&] {
+		// his RV and his zombies would get the melon-pult sooner or later
+		if (!t.mBoard->GetTopPlantAt(0, 2, TOPPLANT_ONLY_NORMAL_POSITION) && t.mBoard->CanPlantAt(0, 2, SEED_MELONPULT) == PLANTING_OK)
+			t.Put(0, 2, SEED_MELONPULT);
+		Zombie* z = t.mBoard->GetBossZombie();
+		if (z && !z->IsDeadOrDying() && z->mBodyHealth > 1 && z->mBodyHealth < z->mBodyMaxHealth)
+			aPartial = true;
+		// he only lowers his head for some 16 seconds: have a melon ready, whatever the last one was spent on
+		if (z && z->mZombiePhase == PHASE_BOSS_HEAD_IDLE_BEFORE_SPIT && !aLoaded)
+			if (Plant* m = t.mBoard->GetTopPlantAt(0, 2, TOPPLANT_ONLY_NORMAL_POSITION); m && m->mSeedType == SEED_MELONPULT)
+			{
+				m->mLaunchCounter = 1;
+				aLoaded = true;
+			}
+		if (z && z->mZombiePhase == PHASE_BOSS_IDLE)
+			aLoaded = false;
+		return t.CountZombies(ZOMBIE_BOSS) == 0;
+	});
+	t.Check(n >= 0, "a melon should finish Dr. Zomboss once he lowers his head");
+	t.Check(!aPartial, "in one hit");
 }
 
 void TestCactus(Test& t)
@@ -1451,6 +1487,7 @@ void TestShovel(Test& t)
 		t.Run(2);
 		t.Check(!p.Alive(), std::format("{}: the shovel should remove the plant", aName));
 		t.Check(b->GetCraterAt(3, 2) != nullptr, std::format("{}: a crater should be left", aName));
+		t.Check(b->GetTopPlantAt(3, 2, TOPPLANT_ANY) == nullptr, std::format("{}: nothing should be left on the tile", aName));
 		t.Check(b->CanPlantAt(3, 2, SEED_PEASHOOTER) == PLANTING_NOT_ON_CRATER, std::format("{}: nothing can be planted in it", aName));
 		t.Check(b->CanPlantAt(4, 2, aStage == POOL ? SEED_LILYPAD : aStage == ROOF ? SEED_FLOWERPOT : SEED_PEASHOOTER) == PLANTING_OK, std::format("{}: the next tile is still fine", aName));
 	}
@@ -1733,7 +1770,7 @@ const Scenario kScenarios[] = {
 	{ "potato_mine", TestPotato }, { "garlic", TestGarlic }, { "garlic_pool", TestGarlicPool },
 	{ "snow_pea", TestSnowPea }, { "repeater", TestRepeater }, { "repeater_pool", TestRepeaterPool }, { "gargantuar_pool", TestGargantuarPool }, { "threepeater", TestThreepeater },
 	{ "split_pea", TestSplitPea }, { "fume_shroom", TestFume }, { "starfruit", TestStarfruit }, { "cabbage_pult", TestCabbage },
-	{ "kernel_pult", TestKernel }, { "melon_pult", TestMelon }, { "cactus", TestCactus }, { "torchwood", TestTorchwood },
+	{ "kernel_pult", TestKernel }, { "melon_pult", TestMelon }, { "melon_boss", TestMelonBoss }, { "cactus", TestCactus }, { "torchwood", TestTorchwood },
 	{ "puff_shroom", TestPuff }, { "sea_shroom", TestSeaShroom }, { "sun_shroom", TestSunShroom }, { "sun_shroom_day", TestSunShroomDay },
 	{ "hypno_shroom", TestHypno }, { "scaredy_shroom", TestScaredy }, { "ice_shroom", TestIce }, { "coffee_bean", TestCoffee },
 	{ "chomper", TestChomper }, { "grave_buster", TestGraveBuster }, { "lily_pad", TestLilyPad }, { "flower_pot", TestFlowerPot },

@@ -207,6 +207,16 @@ void TrollPlantShoveled(Board* theBoard, int theCol, int theRow)
 		theBoard->GetGraveStoneAt(theCol, theRow))
 		return;
 
+	// Water and roof tiles are dug out completely: a lily pad or pot would hide the crater
+	if (theBoard->IsPoolSquare(theCol, theRow) || theBoard->StageHasRoof())
+	{
+		for (Plant* aPlant : theBoard->mPlants)
+		{
+			if (!aPlant->mDead && aPlant->mPlantCol == theCol && aPlant->mRow == theRow)
+				aPlant->Die();
+		}
+	}
+
 	GridItem* aCrater = theBoard->GetCraterAt(theCol, theRow);
 	if (!aCrater)
 		aCrater = theBoard->AddACrater(theCol, theRow);
