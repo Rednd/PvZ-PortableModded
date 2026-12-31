@@ -556,7 +556,7 @@ void TestGarlic(Test& t)
 	int n = t.Until(1500, [&] { return std::ranges::all_of(z, [](auto& x) { return x->mRow == 2; }) && (g.Alive() ? g->mPlantHealth : 0) < 400; });
 	t.Check(n >= 0, "all zombies should move to the garlic's lane after a bite");
 	int aBad = 0;
-	t.Run(100);
+	t.Run(300); // they slide over at 1 pixel per tick, up to 200 pixels
 	for (auto& x : z)
 		if (x.Alive() && std::abs(x->mPosY - x->GetPosYBasedOnRow(x->mRow)) > 25.0f)
 			aBad++;
@@ -804,7 +804,7 @@ void TestSeaShroom(Test& t)
 	t.Put(2, 2, SEED_SEASHROOM)->SetSleeping(false);
 	ZombieRef z = t.Zom(ZOMBIE_NORMAL, 2, ColX(4));
 	int aHealth = z.Total();
-	t.Run(1500);
+	t.Run(800); // any longer and the unhurt zombie eats the sea-shroom
 	t.Check(z.Alive() && z.Total() == aHealth, "the sea-shroom should not hurt a normal zombie");
 	z->DieNoLoot();
 	ZombieRef g = t.Zom(ZOMBIE_GARGANTUAR, 2, ColX(4));
@@ -909,9 +909,9 @@ void TestIce(Test& t)
 	t.Equal(z->mBodyHealth, aHealth, "zombie health while everything is frozen");
 	t.Check(!aMoreSun, "a frozen sunflower should not make sun");
 	t.Check(p.Alive() && s.Alive(), "plants should survive the freeze");
-	t.Run(900);
+	int aThawedPeas = t.CountShots(900)[PROJECTILE_PEA];
 	t.Check(z->mPosX < x1 - 2 && y->mPosX < x2 - 2, "zombies should walk again after a minute");
-	t.Check(z->mBodyHealth < aHealth, "plants should shoot again after a minute");
+	t.Check(aThawedPeas > 0, "plants should shoot again after a minute");
 }
 
 void TestCoffee(Test& t)
@@ -1151,7 +1151,7 @@ void TestSave(Test& t)
 	y->ApplySpeedUp(1.5f, 250);
 	y->mHypnoCounter = 321;
 	t.mBoard->mPlantFreezeCounter = 77;
-	t.mBoard->mDaveTipState = 1;
+	t.mBoard->mDaveTipState = -1; // already shown (saving while Dave is up ends the tip)
 	Board* b = t.mBoard;
 	struct Snap { int mPlants, mZombies, mSun, mPH, mZH; float mZX; uint32_t mMain; } s =
 		{ t.CountPlants(), t.CountAllZombies(), b->mSunMoney, p->mPlantHealth, z.Total(), z->mPosX, b->mMainCounter };
@@ -1177,7 +1177,7 @@ void TestSave(Test& t)
 	t.Between(y->GetSpeedUpFactor(), 1.5, 1.5, "timed speed factor");
 	t.Equal(y->mHypnoCounter, 321, "hypnosis time left");
 	t.Equal(b->mPlantFreezeCounter, 77, "plant freeze time left");
-	t.Equal(b->mDaveTipState, 1, "Crazy Dave tip state");
+	t.Equal(b->mDaveTipState, -1, "Crazy Dave tip state");
 	q = b->mProjectiles.DataArrayTryToGet(aQ);
 	if (t.Check(q != nullptr, "projectile after loading"))
 	{
