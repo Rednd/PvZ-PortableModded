@@ -165,9 +165,9 @@ namespace
 				"\"WHOSE SIDE AM I ON?\" yells Jalapeno. \"I'M ON FIRE! THAT'S WHOSE SIDE I'M ON!\" "
 				"The other plants in the lane would like to be moved.") },
 		{ "SPIKEWEED",
-			"Hurts zombies that step on it, and hurries them along",
-			ALMANAC("Spikeweeds pop tires and hurt zombies, who then walk a lot faster.",
-				STAT("Damage", "normal")
+			"Hurries along zombies that step on it",
+			ALMANAC("Spikeweeds pop tires and make zombies walk a lot faster.",
+				STAT("Damage", "none, except to tires")
 				STAT("Range", "all zombies that walk over it")
 				STAT("Special", "zombies speed up for 3 seconds"),
 				"You try strolling across Spikeweed in those shoes. He calls it his personal training program. "
