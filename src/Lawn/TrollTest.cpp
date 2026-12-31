@@ -146,7 +146,8 @@ public:
 		if (mKeepSafe)
 		{
 			for (Zombie* z : mBoard->mZombies)
-				if (!z->mDead && !z->mMindControlled && z->mZombieType != ZombieType::ZOMBIE_BOSS && z->mPosX < -40.0f)
+				if (!z->mDead && !z->mMindControlled && z->mZombieType != ZombieType::ZOMBIE_BOSS &&
+					z->mPosX < (z->mZombieType == ZombieType::ZOMBIE_DANCER ? 0.0f : -40.0f)) // dancers call a backup 100 pixels ahead
 					z->DieNoLoot();
 		}
 		mApp->UpdateFrames();
@@ -154,7 +155,15 @@ public:
 		if (mApp->mBoard != mBoard)
 			throw TestError("the game left the level");
 		if (mApp->mGameScene != GameScenes::SCENE_PLAYING)
-			throw TestError(std::format("the level is no longer being played (scene {}), a zombie probably reached the house", static_cast<int>(mApp->mGameScene)));
+		{
+			Zombie* aFirst = nullptr;
+			for (Zombie* z : mBoard->mZombies)
+				if (!z->mDead && !z->mMindControlled && z->mZombieType != ZombieType::ZOMBIE_BOSS && (!aFirst || z->mPosX < aFirst->mPosX))
+					aFirst = z;
+			throw TestError(std::format("the level is no longer being played (scene {}); nearest the house: {}", static_cast<int>(mApp->mGameScene),
+				aFirst ? std::format("zombie type {}, lane {}, x {}, age {}, phase {}, height {}, speed-up {}", static_cast<int>(aFirst->mZombieType), aFirst->mRow + 1,
+					aFirst->mPosX, aFirst->mZombieAge, static_cast<int>(aFirst->mZombiePhase), static_cast<int>(aFirst->mZombieHeight), aFirst->GetSpeedUpFactor()) : "nobody"));
+		}
 		if (mApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF)
 			mSawDave = true;
 		if (gWatch > 0)
