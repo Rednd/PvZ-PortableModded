@@ -522,7 +522,7 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 		if (aMelonTarget || IsZombieHitBySplash(aZombie))
 		{
 			unsigned int aDamageFlags = GetDamageFlags(aZombie);
-			if (aMelonTarget)  // troll mod: whatever it is, it's done for
+			if (aMelonTarget && aZombie->mZombieType != ZombieType::ZOMBIE_BOSS)  // troll mod: anyone but Dr. Zomboss is done for
 			{
 				aZombie->TakeDamage(10000000, aDamageFlags);
 			}

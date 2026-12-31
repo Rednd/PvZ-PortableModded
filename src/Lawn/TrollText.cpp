@@ -297,7 +297,7 @@ namespace
 		{ "MELON_PULT",
 			"Destroys the strongest zombie on the lawn, once a minute",
 			ALMANAC("Melon-pults hurl a melon at the strongest zombie, wherever it is.",
-				STAT("Damage", "total (light to those nearby)")
+				STAT("Damage", "total (normal to Dr. Zomboss)")
 				STAT("Range", "the entire lawn")
 				STAT("Firing speed", "once a minute"),
 				"\"You can't rush quality,\" says Melon-pult, polishing the melon. \"Is that lane being overrun? I see. "

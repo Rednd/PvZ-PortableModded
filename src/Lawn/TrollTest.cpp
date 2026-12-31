@@ -910,7 +910,7 @@ void TestMelon(Test& t)
 	t.Check(a.Alive(), "the weak zombie in the melon-pult's own lane should still be ignored");
 }
 
-// Dr. Zomboss is a zombie too
+// Dr. Zomboss only takes the usual damage
 void TestMelonBoss(Test& t)
 {
 	t.Start(DAY);
@@ -918,14 +918,12 @@ void TestMelonBoss(Test& t)
 	t.Run(5);
 	t.Equal(t.CountZombies(ZOMBIE_BOSS), 1, "Dr. Zomboss on the lawn");
 	t.mKeepSafe = true;
-	bool aPartial = false, aLoaded = false;
+	bool aLoaded = false;
 	int n = t.Until(20000, [&] {
 		// his RV and his zombies would get the melon-pult sooner or later
 		if (!t.mBoard->GetTopPlantAt(0, 2, TOPPLANT_ONLY_NORMAL_POSITION) && t.mBoard->CanPlantAt(0, 2, SEED_MELONPULT) == PLANTING_OK)
 			t.Put(0, 2, SEED_MELONPULT);
 		Zombie* z = t.mBoard->GetBossZombie();
-		if (z && !z->IsDeadOrDying() && z->mBodyHealth > 1 && z->mBodyHealth < z->mBodyMaxHealth)
-			aPartial = true;
 		// he only lowers his head for some 16 seconds: have a melon ready, whatever the last one was spent on
 		if (z && z->mZombiePhase == PHASE_BOSS_HEAD_IDLE_BEFORE_SPIT && !aLoaded)
 			if (Plant* m = t.mBoard->GetTopPlantAt(0, 2, TOPPLANT_ONLY_NORMAL_POSITION); m && m->mSeedType == SEED_MELONPULT)
@@ -935,10 +933,13 @@ void TestMelonBoss(Test& t)
 			}
 		if (z && z->mZombiePhase == PHASE_BOSS_IDLE)
 			aLoaded = false;
-		return t.CountZombies(ZOMBIE_BOSS) == 0;
+		return !z || z->mBodyHealth < z->mBodyMaxHealth;
 	});
-	t.Check(n >= 0, "a melon should finish Dr. Zomboss once he lowers his head");
-	t.Check(!aPartial, "in one hit");
+	t.Check(n >= 0, "a melon should hit Dr. Zomboss once he lowers his head");
+	t.Run(300);
+	Zombie* z = t.mBoard->GetBossZombie();
+	if (t.Check(z && !z->IsDeadOrDying(), "he should survive it"))
+		t.Equal(z->mBodyMaxHealth - z->mBodyHealth, 80, "damage of one melon to him");
 }
 
 void TestCactus(Test& t)
