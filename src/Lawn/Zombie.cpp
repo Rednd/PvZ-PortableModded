@@ -3084,6 +3084,51 @@ void Zombie::DragUnder()
 	ReanimReenableClipping();
 }
 
+// Undoes a Tangle Kelp grab: the zombie walks on again from the right edge of its lane and re-enters the pool
+void Zombie::ReturnToLaneStart()
+{
+	AttachmentReanimTypeDie(mAttachmentID, ReanimationType::REANIM_TANGLEKELP);
+	mInPool = false;
+	StopEating();
+
+	mZombieHeight = ZombieHeight::HEIGHT_ZOMBIE_NORMAL;
+	mAltitude = 0.0f;
+	mPosX = 780.0f;
+	mPosY = GetPosYBasedOnRow(mRow);
+	mX = static_cast<int>(mPosX);
+	mY = static_cast<int>(mPosY);
+
+	// DragUnder turned these off
+	if (mZombieType == ZombieType::ZOMBIE_DOLPHIN_RIDER)
+	{
+		ReanimIgnoreClipRect("zombie_dolphinrider_whitewater", true);
+		ReanimIgnoreClipRect("zombie_dolphinrider_dolphininwater", true);
+
+		mZombieRect = Rect(36, 0, 42, 115);
+		mZombieAttackRect = Rect(50, 0, 20, 115);
+		mZombiePhase = ZombiePhase::PHASE_DOLPHIN_WALKING;
+		PlayZombieReanim("anim_walkdolphin", ReanimLoopType::REANIM_LOOP, 0, 0.0f);
+		PickRandomSpeed();
+		return;
+	}
+
+	if (mZombieType == ZombieType::ZOMBIE_SNORKEL)
+	{
+		ReanimIgnoreClipRect("Zombie_snorkle_whitewater", true);
+		ReanimIgnoreClipRect("Zombie_snorkle_whitewater2", true);
+		mZombiePhase = ZombiePhase::PHASE_SNORKEL_WALKING;
+	}
+	else
+	{
+		ReanimIgnoreClipRect("Zombie_duckytube", true);
+		ReanimIgnoreClipRect("Zombie_outerarm_hand", true);
+		ReanimIgnoreClipRect("Zombie_innerarm3", true);
+		ReanimIgnoreClipRect("Zombie_whitewater", true);
+		ReanimIgnoreClipRect("Zombie_whitewater2", true);
+	}
+	StartWalkAnim(0);
+}
+
 bool Zombie::ZombiquariumFindClosestBrain()
 {
 	if (mBoard->HasLevelAwardDropped() || mBodyHealth > 150)
@@ -7457,7 +7502,7 @@ void Zombie::DieNoLoot()
 	{
 		BungeeDie();
 	}
-	if (mZombieType == ZombieType::ZOMBIE_BOSS)
+	if (mZombieType == ZombieType::ZOMBIE_BOSS && mZombiePhase != ZombiePhase::PHASE_ZOMBIE_DYING)
 	{
 		BossDie();
 	}
@@ -9288,6 +9333,10 @@ void Zombie::UpdateDeath()
 		if (aBodyReanim->mLoopCount > 0)
 		{
 			DropLoot();
+			if (!mApp->IsFinalBossLevel() && mZombieFade == -1)
+			{
+				mZombieFade = 300;  // the level carries on, so clear the wreck away
+			}
 		}
 	}
 
@@ -9887,10 +9936,17 @@ void Zombie::BossSpawnContact()
 		}
 
 		aZombieType = PvzpPickFromArray(gBossZombieList, aZombieTypeCount);
+		if (mBoard->mPlantRow[mTargetRow] == PlantRowType::PLANTROW_POOL && !ZombieTypeCanGoInPool(aZombieType))
+		{
+			aZombieType = ZombieType::ZOMBIE_PAIL;
+		}
 	}
 
 	Zombie* aZombie = mBoard->AddZombieInRow(aZombieType, mTargetRow, 0);
-	aZombie->mPosX = 600.0f;
+	if (aZombie)
+	{
+		aZombie->mPosX = 600.0f;
+	}
 }
 
 void Zombie::BossStompAttack()
@@ -9977,6 +10033,11 @@ void Zombie::BossBungeeSpawn()
 	for (int i = 0; i < NUM_BOSS_BUNGEES; i++)
 	{
 		Zombie* aZombie = mBoard->AddZombieInRow(ZombieType::ZOMBIE_BUNGEE, 0, 0);
+		if (aZombie == nullptr || aZombie->mDead)  // too many zombies, or nothing to land on
+		{
+			mFollowerZombieID[i] = ZombieID::ZOMBIEID_NULL;
+			continue;
+		}
 		aZombie->PickBungeeZombieTarget(mTargetCol + i);
 		aZombie->mAltitude = aZombie->mPosY - 30.0f;
 		mFollowerZombieID[i] = mBoard->ZombieGetID(aZombie);
@@ -10249,7 +10310,9 @@ void Zombie::UpdateBoss()
 	Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO)
 	{
-		if (aBodyReanim->ShouldTriggerTimedEvent(0.24f) || aBodyReanim->ShouldTriggerTimedEvent(0.79f))
+		// only his entrance stomps; a boss carried into a survival repick just waits
+		if (mZombiePhase == ZombiePhase::PHASE_BOSS_ENTER &&
+			(aBodyReanim->ShouldTriggerTimedEvent(0.24f) || aBodyReanim->ShouldTriggerTimedEvent(0.79f)))
 		{
 			mApp->PlayFoley(FoleyType::FOLEY_THUMP);
 			mBoard->ShakeBoard(1, 4);
@@ -10380,7 +10443,7 @@ void Zombie::UpdateBoss()
 	}
 	else if (mZombiePhase == ZombiePhase::PHASE_BOSS_BUNGEES_ENTER)
 	{
-		if (aBodyReanim->ShouldTriggerTimedEvent(0.4f))
+		if (aBodyReanim->ShouldTriggerTimedEvent(0.4f) || aBodyReanim->mLoopCount > 0)
 		{
 			BossBungeeSpawn();
 		}
@@ -10514,7 +10577,10 @@ void Zombie::BossDie()
 		BossDestroyFireball();
 	}
 
-	mApp->mMusic->FadeOut(200);
+	if (mApp->IsFinalBossLevel())  // elsewhere the level carries on, so its music does too
+	{
+		mApp->mMusic->FadeOut(200);
+	}
 
 	for (Zombie* aZombie : mBoard->mZombies)
 	{

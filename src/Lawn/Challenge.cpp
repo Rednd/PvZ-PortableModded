@@ -2917,7 +2917,7 @@ void Challenge::UpdatePortal(GridItem* thePortal)
 	{
 		if (aZombie->mDead)
 			continue;
-		if (aZombie->mRow == thePortal->mGridY && aZombie->mLastPortalX != thePortal->mGridX)
+		if (aZombie->mZombieType != ZOMBIE_BOSS && aZombie->mRow == thePortal->mGridY && aZombie->mLastPortalX != thePortal->mGridX)
 		{
 			Rect aZombieRect = aZombie->GetZombieRect();
 			int aZombieX = aZombieRect.mX + aZombieRect.mWidth / 2;

@@ -1820,7 +1820,7 @@ void Plant::UpdateChomper()
 			}
 
 			mState = PlantState::STATE_CHOMPER_DIGESTING;
-			mStateCountdown = 4000;
+			mStateCountdown = 2100;
 		}
 	}
 	else if (mState == PlantState::STATE_CHOMPER_DIGESTING)
@@ -4274,7 +4274,7 @@ void Plant::BlowAwayFliers()
 	}
 
 	mApp->PlaySample(SOUND_BLOVER);
-	mBoard->mFogBlownCountDown = 4000;
+	mBoard->mFogBlownCountDown = FOG_BLOVER_TIME;
 }
 
 void Plant::KillAllPlantsNearDoom()
@@ -4932,10 +4932,19 @@ void Plant::Die()
 {
 	if (IsOnBoard() && mSeedType == SeedType::SEED_TANGLEKELP)
 	{
+		// troll: the grabbed zombie is not drowned, it starts the lane over
 		Zombie* aZombie = mBoard->ZombieTryToGet(mTargetZombieID);
-		if (aZombie)
+		mTargetZombieID = ZombieID::ZOMBIEID_NULL;
+		if (aZombie && !aZombie->mDead)
 		{
-			aZombie->DieWithLoot();
+			if (aZombie->IsDeadOrDying())
+			{
+				aZombie->DieWithLoot();
+			}
+			else
+			{
+				aZombie->ReturnToLaneStart();
+			}
 		}
 	}
 

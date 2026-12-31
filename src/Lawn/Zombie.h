@@ -295,6 +295,7 @@ public:
 	void                            StartWalkAnim(int theBlendTime);
 	Reanimation*                    AddAttachedReanim(int thePosX, int thePosY, ReanimationType theReanimType);
 	void                            DragUnder();
+	void                            ReturnToLaneStart();
 	static void          SetupDoorArms(Reanimation* aReanim, bool theShow);
 	static void                     SetupReanimLayers(Reanimation* aReanim, ZombieType theZombieType);
 	bool                 IsOnBoard();
