@@ -98,6 +98,8 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mProjectileAge = 0;
 	mClickBackoffCounter = 0;
 	mAnimTicksPerFrame = 0;
+	mSourceCol = -1;
+	mRicochet = false;
 
 	switch (mProjectileType)
 	{

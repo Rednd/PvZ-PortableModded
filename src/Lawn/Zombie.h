@@ -166,6 +166,9 @@ public:
 	ReanimationID                   mMoweredReanimID;
 	ReanimationID                   mZombatarHeadReanimID;
 	int32_t                         mLastPortalX;
+	int32_t                         mSpeedUpCounter;  // troll mod: ticks of speed-up left, 0 = none, -1 = permanent
+	float                           mSpeedUpFactor;
+	int32_t                         mHypnoCounter;  // troll mod: ticks until hypnosis wears off, 0 = not timed
 
 public:
 	Zombie();
@@ -371,6 +374,8 @@ public:
 	static void                     PreloadZombieResources(ZombieType theZombieType);
 	void                            BossStartDeath();
 	void                            RemoveColdEffects();
+	void                            ApplySpeedUp(float theFactor, int theDuration);
+	float                           GetSpeedUpFactor() const;
 	void                            BossHeadSpitEffect();
 	void                            DrawBossFireBall(Graphics* g);
 	void                            UpdateZombiePeaHead();

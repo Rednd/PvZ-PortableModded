@@ -247,6 +247,8 @@ public:
 	uint32_t						mCoinsCollected;										//+0x57C8
 	uint32_t						mDiamondsCollected;										//+0x57CC
 	uint32_t						mPottedPlantsCollected;
+	int32_t							mPlantFreezeCounter;									// troll mod: ice-shroom, ticks plants stay frozen
+	int32_t							mDaveTipState;											// troll mod: 0 = puff-shroom tip not given this level
 	uint32_t						mChocolateCollected;
 
 public:

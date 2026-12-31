@@ -74,6 +74,8 @@ public:
 	int32_t                 mCobTargetRow;
 	ZombieID                mTargetZombieID;
 	int32_t                 mLastPortalX;
+	int32_t                 mSourceCol;  // troll mod: column of the plant that fired this, -1 if none
+	bool                    mRicochet;  // troll mod: basketball bounced off an umbrella leaf
 
 public:
 	Projectile();

@@ -213,6 +213,7 @@ public:
 	PlantOnBungeeState      mOnBungeeState;
 	SeedType                mImitaterType;
 	int32_t                 mPottedPlantIndex;
+	int32_t                 mOverclockCounter;  // troll mod: coffee bean, ticks of double speed left
 	bool                    mAnimPing;
 	bool                    mDead;
 	bool                    mSquished;

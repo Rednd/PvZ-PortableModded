@@ -29,6 +29,7 @@
 #include "ZenGarden.h"
 #include "Coin.h"
 #include "Plant.h"
+#include "Troll.h"
 #include "Zombie.h"
 #include "Cutscene.h"
 #include "GridItem.h"
@@ -177,6 +178,8 @@ Board::Board(LawnApp* theApp)
 	mMushroomsUsed = false;
 	mLevelCoinsCollected = 0;
 	mGargantuarsKillsByCornCob = 0;
+	mPlantFreezeCounter = 0;
+	mDaveTipState = 0;
 	mCoinsCollected = 0;
 	mDiamondsCollected = 0;
 	mPottedPlantsCollected = 0;
@@ -2099,6 +2102,7 @@ Plant* Board::AddPlant(int theGridX, int theGridY, SeedType theSeedType, SeedTyp
 	Plant* aPlant = NewPlant(theGridX, theGridY, theSeedType, theImitaterType);
 	DoPlantingEffects(theGridX, theGridY, aPlant);
 	mChallenge->PlantAdded(aPlant);
+	TrollPlantPlaced(this, aPlant);
 
 	int aSunPlantsCount = CountPlantByType(SeedType::SEED_SUNSHROOM) + CountPlantByType(SeedType::SEED_SUNFLOWER);
 	if (aSunPlantsCount > mMaxSunPlants)

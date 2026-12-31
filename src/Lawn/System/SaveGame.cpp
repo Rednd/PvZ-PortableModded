@@ -851,6 +851,9 @@ static void SyncZombieTailPortable(PortableSaveContext& theContext, Zombie& theZ
 	SyncEnumU32(theContext, theZombie.mMoweredReanimID);
 	theContext.SyncInt32(theZombie.mLastPortalX);
 	SyncEnumU32(theContext, theZombie.mZombatarHeadReanimID);
+	theContext.SyncInt32(theZombie.mSpeedUpCounter);
+	theContext.SyncFloat(theZombie.mSpeedUpFactor);
+	theContext.SyncInt32(theZombie.mHypnoCounter);
 }
 
 static void SyncPlantTailPortable(PortableSaveContext& theContext, Plant& thePlant)
@@ -903,6 +906,7 @@ static void SyncPlantTailPortable(PortableSaveContext& theContext, Plant& thePla
 	theContext.SyncBool(thePlant.mIsAsleep);
 	theContext.SyncBool(thePlant.mIsOnBoard);
 	theContext.SyncBool(thePlant.mHighlighted);
+	theContext.SyncInt32(thePlant.mOverclockCounter);
 }
 
 static void SyncProjectileTailPortable(PortableSaveContext& theContext, Projectile& theProjectile)
@@ -934,6 +938,8 @@ static void SyncProjectileTailPortable(PortableSaveContext& theContext, Projecti
 	theContext.SyncInt32(theProjectile.mCobTargetRow);
 	SyncEnumU32(theContext, theProjectile.mTargetZombieID);
 	theContext.SyncInt32(theProjectile.mLastPortalX);
+	theContext.SyncInt32(theProjectile.mSourceCol);
+	theContext.SyncBool(theProjectile.mRicochet);
 }
 
 static void SyncCoinTailPortable(PortableSaveContext& theContext, Coin& theCoin)
@@ -1589,6 +1595,8 @@ enum BoardBaseFieldId : uint32_t
 	BOARD_FIELD_DIAMONDS_COLLECTED,
 	BOARD_FIELD_POTTED_PLANTS_COLLECTED,
 	BOARD_FIELD_CHOCOLATE_COLLECTED,
+	BOARD_FIELD_PLANT_FREEZE_COUNTER,
+	BOARD_FIELD_DAVE_TIP_STATE,
 	BOARD_FIELD_COUNT
 };
 
@@ -1703,6 +1711,8 @@ static constexpr BoardBaseFieldEntry gBoardBaseFields[] = {
 	{ BOARD_FIELD_DIAMONDS_COLLECTED, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mDiamondsCollected); } },
 	{ BOARD_FIELD_POTTED_PLANTS_COLLECTED, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mPottedPlantsCollected); } },
 	{ BOARD_FIELD_CHOCOLATE_COLLECTED, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mChocolateCollected); } },
+	{ BOARD_FIELD_PLANT_FREEZE_COUNTER, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mPlantFreezeCounter); } },
+	{ BOARD_FIELD_DAVE_TIP_STATE, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mDaveTipState); } },
 };
 
 // The enum is contiguous starting at 1: the table must cover every id, in id order, so readers can index it directly.

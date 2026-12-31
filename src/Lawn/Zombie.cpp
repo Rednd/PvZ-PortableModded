@@ -178,6 +178,9 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	mChilledCounter = 0;
 	mIceTrapCounter = 0;
 	mButteredCounter = 0;
+	mSpeedUpCounter = 0;
+	mSpeedUpFactor = 1.0f;
+	mHypnoCounter = 0;
 	mMindControlled = false;
 	mBlowingAway = false;
 	mHasHead = true;
@@ -3938,7 +3941,7 @@ void Zombie::UpdateDamageStates(unsigned int theDamageFlags)
 
 float Zombie::ZombieTargetLeadX(float theTime)
 {
-	float aSpeed = mVelX;
+	float aSpeed = mVelX * GetSpeedUpFactor();
 	if (mChilledCounter > 0)
 	{
 		aSpeed *= CHILLED_SPEED_FACTOR;
@@ -4120,7 +4123,7 @@ void Zombie::UpdateZombieWalking()
 		if (IsBouncingPogo() || mZombiePhase == ZombiePhase::PHASE_BALLOON_FLYING || mZombiePhase == ZombiePhase::PHASE_DOLPHIN_RIDING ||
 			mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL || mZombieType == ZombieType::ZOMBIE_CATAPULT)
 		{
-			aSpeed = mVelX;
+			aSpeed = mVelX * GetSpeedUpFactor();
 			if (IsMovingAtChilledSpeed())
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
@@ -4129,7 +4132,7 @@ void Zombie::UpdateZombieWalking()
 		else if (mZombieType == ZombieType::ZOMBIE_ZAMBONI || mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING || mZombiePhase == ZombiePhase::PHASE_DOLPHIN_IN_JUMP ||
 			IsBobsledTeamWithSled() || mZombiePhase == ZombiePhase::PHASE_POLEVAULTER_IN_VAULT || mZombiePhase == ZombiePhase::PHASE_SNORKEL_INTO_POOL)
 		{
-			aSpeed = mVelX;
+			aSpeed = mVelX * GetSpeedUpFactor();
 		}
 		else if (aBodyReanim->TrackExists("_ground"))
 		{
@@ -4137,7 +4140,7 @@ void Zombie::UpdateZombieWalking()
 		}
 		else
 		{
-			aSpeed = mVelX;
+			aSpeed = mVelX * GetSpeedUpFactor();
 			if (IsMovingAtChilledSpeed())
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
@@ -4205,7 +4208,7 @@ void Zombie::UpdateZombieWalking()
 
 		if (doWalk)
 		{
-			float aSpeed = mVelX;
+			float aSpeed = mVelX * GetSpeedUpFactor();
 			if (IsMovingAtChilledSpeed())
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
@@ -4627,6 +4630,14 @@ void Zombie::UpdatePlaying()
 	{
 		mChilledCounter--;
 		if (mChilledCounter == 0)
+		{
+			UpdateAnimSpeed();
+		}
+	}
+	if (mSpeedUpCounter > 0)
+	{
+		mSpeedUpCounter--;
+		if (mSpeedUpCounter == 0)
 		{
 			UpdateAnimSpeed();
 		}
@@ -6643,6 +6654,10 @@ void Zombie::ApplyAnimRate(float theAnimRate)
 	if (aBodyReanim)
 	{
 		aBodyReanim->mAnimRate = IsMovingAtChilledSpeed() ? theAnimRate * 0.5f : theAnimRate;
+		if (!mIsEating)  // walking distance follows the animation, so this is what makes most zombies faster
+		{
+			aBodyReanim->mAnimRate *= GetSpeedUpFactor();
+		}
 	}
 }
 
@@ -8663,6 +8678,27 @@ void Zombie::RemoveColdEffects()
 		mChilledCounter = 0;
 		UpdateAnimSpeed();
 	}
+}
+
+float Zombie::GetSpeedUpFactor() const
+{
+	return mSpeedUpCounter != 0 ? mSpeedUpFactor : 1.0f;
+}
+
+// theDuration is in ticks (100 per second); -1 means permanent. A weaker boost never replaces a stronger one.
+void Zombie::ApplySpeedUp(float theFactor, int theDuration)
+{
+	if (mSpeedUpCounter != 0)
+	{
+		if (mSpeedUpFactor > theFactor)
+			return;
+		if (mSpeedUpFactor == theFactor && (mSpeedUpCounter < 0 || (theDuration > 0 && mSpeedUpCounter > theDuration)))
+			return;
+	}
+
+	mSpeedUpFactor = theFactor;
+	mSpeedUpCounter = theDuration;
+	UpdateAnimSpeed();
 }
 
 void Zombie::ApplyBurn()
