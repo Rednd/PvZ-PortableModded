@@ -357,6 +357,7 @@ void Board::TryToSaveGame()
 
 		MkDir(GetAppDataPath("userdata"));
 		mApp->mMusic->GameMusicPause(true);
+		TrollEndDaveTip(this);  // Dave lives outside the board, so he is not restored by a load
 		LawnSaveGame(this, aFileName);
 		mApp->ClearUpdateBacklog();
 		SurvivalSaveScore();
@@ -376,6 +377,7 @@ bool Board::NeedSaveGame()
 
 void Board::SaveGame(const std::string& theFileName)
 {
+	TrollEndDaveTip(this);
 	LawnSaveGame(this, theFileName);
 }
 
@@ -4605,7 +4607,7 @@ bool Board::CanInteractWithBoardButtons()
 	if (mChallenge->mChallengeState == ChallengeState::STATECHALLENGE_ZEN_FADING)
 		return false;
 
-	return mApp->mGameMode == GameMode::GAMEMODE_UPSELL || mApp->mCrazyDaveState == CrazyDaveState::CRAZY_DAVE_OFF;
+	return mApp->mGameMode == GameMode::GAMEMODE_UPSELL || mApp->mCrazyDaveState == CrazyDaveState::CRAZY_DAVE_OFF || TrollDaveTipShowing(this);
 }
 
 void Board::MouseUp(int x, int y, int theClickCount)
@@ -5761,6 +5763,7 @@ void Board::Update()
 
 	mApp->mEffectSystem->Update();
 	mAdvice->Update();
+	TrollUpdateDaveTip(this);
 	UpdateTutorial();
 
 	if (mCobCannonCursorDelayCounter > 0)
@@ -7286,7 +7289,7 @@ void Board::DrawUICoinBank(Graphics* g)
 
 	int aPosX = 57;
 	int aPosY = 599 - Sexy::IMAGE_COINBANK->GetHeight();
-	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || mApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF)
+	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || (mApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF && !TrollDaveTipShowing(this)))
 	{
 		aPosX = 450 - mX;
 	}
@@ -7493,11 +7496,15 @@ void Board::DrawUITop(Graphics* g)
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO ||
 		mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN ||
 		mApp->mGameMode == GameMode::GAMEMODE_TREE_OF_WISDOM ||
-		IsScaryPotterDaveTalking())
+		IsScaryPotterDaveTalking() || TrollDaveTipShowing(this))
 	{
 		Graphics aScreenSpace(*g);
 		aScreenSpace.mTransX -= mX;
 		aScreenSpace.mTransY -= mY;
+		if (TrollDaveTipShowing(this))
+		{
+			aScreenSpace.mTransY += 70;  // keep the speech bubble off the seed packets
+		}
 		mApp->DrawCrazyDave(&aScreenSpace);
 	}
 
