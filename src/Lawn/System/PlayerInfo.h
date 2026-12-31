@@ -106,6 +106,7 @@ public:
 	std::vector<uint8_t> mZombatarData;                     // raw 0x48 * count
 	// mini-game completion flags (20 bytes in the save after the Zombatar records) are derived from mChallengeRecords at save time; no runtime field
 	uint8_t             mZombatarCreatedBefore;             // created at least one Zombatar (0/1)
+	uint8_t             mSeenPuffTip;                       // troll mod: Crazy Dave has explained the puff-shrooms (0/1); last byte of the file, absent in older ones
 
 public:
 	PlayerInfo();

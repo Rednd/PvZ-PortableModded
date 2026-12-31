@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <map>
@@ -1369,6 +1370,105 @@ void TestSave(Test& t)
 	t.Run(1500);
 }
 
+// Crazy Dave explains the puff-shrooms once per player, whatever the level
+void TestDaveOnce(Test& t)
+{
+	t.Start(NIGHT);
+	t.Put(2, 1, SEED_PUFFSHROOM);
+	t.Run(1000);
+	t.Check(t.mSawDave, "Crazy Dave should explain the first puff-shroom");
+	t.Check(t.mApp->mCrazyDaveState == CrazyDaveState::CRAZY_DAVE_OFF, "he should leave by himself");
+	t.mSawDave = false;
+	t.Put(2, 2, SEED_PUFFSHROOM);
+	t.Run(300);
+	t.Check(!t.mSawDave, "he should not come back in the same level");
+	t.Start(NIGHT);
+	t.Put(2, 1, SEED_PUFFSHROOM);
+	t.Run(300);
+	t.Check(!t.mSawDave, "he should not come back in a new level");
+	int aCoins = t.mApp->mPlayerInfo->mCoins;
+	t.mApp->mPlayerInfo->mSeenPuffTip = 0;
+	t.mApp->mPlayerInfo->LoadDetails();
+	t.Check(t.mApp->mPlayerInfo->mSeenPuffTip == 1, "the saved profile should remember it");
+	t.Equal(t.mApp->mPlayerInfo->mCoins, aCoins, "coins in the saved profile");
+
+	// a profile from before the tip was remembered is one byte shorter
+	PlayerInfo* i = t.mApp->mPlayerInfo;
+	i->mCoins = 123;
+	i->mZombatarCreatedBefore = 1;
+	i->SaveDetails();
+	std::filesystem::path aFile = Sexy::GetAppDataPath(std::format("userdata/user{}.dat", i->mId));
+	std::filesystem::resize_file(aFile, std::filesystem::file_size(aFile) - 1);
+	i->mCoins = 0;
+	i->LoadDetails();
+	t.Check(i->mCoins == 123 && i->mZombatarCreatedBefore == 1 && i->mSeenPuffTip == 0, "an older profile should still load completely");
+}
+
+// Mowers clear the first tile only, then vanish
+void TestLawnMower(Test& t)
+{
+	for (Stage aStage : { DAY, POOL, ROOF })
+	{
+		t.mApp->mPlayerInfo->mPurchases[STORE_ITEM_POOL_CLEANER] = 1;
+		t.Start(aStage);
+		int aRow = 2;
+		const char* aName = aStage == DAY ? "lawn mower" : aStage == POOL ? "pool cleaner" : "roof cleaner";
+		LawnMower* m = t.mBoard->mLawnMowers.DataArrayAlloc();
+		m->LawnMowerInitialize(aRow);
+		m->mPosX = -21.0f;
+		unsigned int aId = t.mBoard->mLawnMowers.DataArrayGetID(m);
+		auto aGone = [&] { LawnMower* p = t.mBoard->mLawnMowers.DataArrayTryToGet(aId); return !p || p->mDead; };
+		PlantRef p = t.Put(2, aRow, aStage == POOL ? SEED_LILYPAD : aStage == ROOF ? SEED_FLOWERPOT : SEED_WALLNUT);
+		ZombieRef aFar = t.Zom(ZOMBIE_NORMAL, aRow, ColX(3));
+		t.Run(100);
+		t.Check(!aGone(), std::format("the {} should wait for a zombie", aName));
+		ZombieRef aFirst = t.Zom(ZOMBIE_NORMAL, aRow, -20);
+		ZombieRef aSecond = t.Zom(ZOMBIE_PAIL, aRow, 25);
+		ZombieRef aBehind = t.Zom(ZOMBIE_NORMAL, aRow, 180);
+		aFar->DieNoLoot();
+		t.mKeepSafe = true;
+		t.Check(t.Until(200, aGone) >= 0, std::format("the {} should vanish after the first tile", aName));
+		t.Run(100);
+		t.Check(!aFirst.Alive() && !aSecond.Alive(), std::format("the {} should clear the first tile", aName));
+		t.Check(aBehind.Alive(), std::format("the {} should not reach a zombie further on", aName));
+		t.mKeepSafe = false;
+	}
+}
+
+// Shoveling with the mouse leaves a crater that blocks planting for a while
+void TestShovel(Test& t)
+{
+	for (Stage aStage : { DAY, POOL, ROOF })
+	{
+		t.Start(aStage);
+		Board* b = t.mBoard;
+		const char* aName = aStage == DAY ? "grass" : aStage == POOL ? "pool" : "roof";
+		if (aStage != DAY)
+			t.Put(3, 2, aStage == POOL ? SEED_LILYPAD : SEED_FLOWERPOT);
+		PlantRef p = t.Put(3, 2, SEED_PEASHOOTER);
+		t.Run(10);
+		b->MouseDownWithTool(p->mX + 40, p->mY + 40, 1, CursorType::CURSOR_TYPE_SHOVEL);
+		t.Run(2);
+		t.Check(!p.Alive(), std::format("{}: the shovel should remove the plant", aName));
+		t.Check(b->GetCraterAt(3, 2) != nullptr, std::format("{}: a crater should be left", aName));
+		t.Check(b->CanPlantAt(3, 2, SEED_PEASHOOTER) == PLANTING_NOT_ON_CRATER, std::format("{}: nothing can be planted in it", aName));
+		t.Check(b->CanPlantAt(4, 2, aStage == POOL ? SEED_LILYPAD : aStage == ROOF ? SEED_FLOWERPOT : SEED_PEASHOOTER) == PLANTING_OK, std::format("{}: the next tile is still fine", aName));
+	}
+	t.Start(DAY);
+	t.Run(10);
+	t.mBoard->MouseDownWithTool(400, 300, 1, CursorType::CURSOR_TYPE_SHOVEL);
+	int n = 0;
+	for (GridItem* g : t.mBoard->mGridItems)
+		n += !g->mDead;
+	t.Equal(n, 0, "craters after digging where nothing grows");
+	PlantRef p = t.Put(5, 1, SEED_WALLNUT);
+	t.mBoard->MouseDownWithTool(p->mX + 40, p->mY + 40, 1, CursorType::CURSOR_TYPE_SHOVEL);
+	t.Run(17900);
+	t.Check(t.mBoard->GetCraterAt(5, 1) != nullptr, "the crater should last three minutes");
+	t.Run(200);
+	t.Check(t.mBoard->GetCraterAt(5, 1) == nullptr, "and then disappear");
+}
+
 // Doom-shroom in a level with a pool: football zombies in the water too
 void TestDoomPool(Test& t)
 {
@@ -1639,6 +1739,7 @@ const Scenario kScenarios[] = {
 	{ "chomper", TestChomper }, { "grave_buster", TestGraveBuster }, { "lily_pad", TestLilyPad }, { "flower_pot", TestFlowerPot },
 	{ "tangle_kelp", TestKelp }, { "spikeweed", TestSpikeweed }, { "plantern", TestPlantern }, { "blover", TestBlover },
 	{ "umbrella_leaf", TestUmbrella }, { "umbrella_bungee", TestUmbrellaBungee }, { "marigold", TestMarigold },
+	{ "dave_once", TestDaveOnce }, { "lawn_mower", TestLawnMower }, { "shovel_crater", TestShovel },
 	{ "doom_shroom_pool", TestDoomPool }, { "snow_pea_torchwood", TestSnowPeaTorchwood },
 	{ "save_load", TestSave }, { "full_level", TestFullLevel },
 	{ "soak_day", [](Test& t) { Soak(t, DAY); } }, { "soak_night", [](Test& t) { Soak(t, NIGHT); } },

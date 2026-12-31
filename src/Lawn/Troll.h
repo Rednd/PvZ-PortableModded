@@ -14,4 +14,7 @@ bool TrollDaveTipShowing(const Board* theBoard);
 void TrollUpdateDaveTip(Board* theBoard);
 void TrollEndDaveTip(Board* theBoard);
 
+// Call after the shovel has removed a plant: leaves a crater there
+void TrollPlantShoveled(Board* theBoard, int theCol, int theRow);
+
 #endif

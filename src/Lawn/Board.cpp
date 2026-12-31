@@ -4055,6 +4055,11 @@ void Board::MouseDownWithTool(int x, int y, int theClickCount, CursorType theCur
 		{
 			NewPlant(aPlant->mPlantCol, aPlant->mRow, SeedType::SEED_LILYPAD, SeedType::SEED_NONE);
 		}
+		TrollPlantShoveled(this, aPlant->mPlantCol, aPlant->mRow);
+		if (aPlant->mSeedType == SeedType::SEED_COBCANNON)
+		{
+			TrollPlantShoveled(this, aPlant->mPlantCol + 1, aPlant->mRow);
+		}
 		if (mTutorialState == TutorialState::TUTORIAL_SHOVEL_DIG || mTutorialState == TutorialState::TUTORIAL_SHOVEL_KEEP_DIGGING)
 		{
 			SetTutorialState(CountPlantByType(SeedType::SEED_PEASHOOTER) == 0 ? TutorialState::TUTORIAL_SHOVEL_COMPLETED : TutorialState::TUTORIAL_SHOVEL_KEEP_DIGGING);

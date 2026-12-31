@@ -266,8 +266,10 @@ void LawnMower::Update()
 		mApp->mSoundSystem->StopFoley(FoleyType::FOLEY_LAWNMOWER);
 		Die();
 	}
-	if (mPosX > WIDE_BOARD_WIDTH)
+	if (!mDead && mPosX + 50.0f >= LAWN_XMIN + 80.0f)  // troll mod: one tile is all you get
 	{
+		mApp->AddPvzpParticle(mPosX + 30.0f, mPosY + 40.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_MOWER_CLOUD);
+		mApp->mSoundSystem->StopFoley(mMowerType == LawnMowerType::LAWNMOWER_POOL ? FoleyType::FOLEY_POOL_CLEANER : FoleyType::FOLEY_LAWNMOWER);
 		Die();
 	}
 

@@ -181,6 +181,17 @@ void PlayerInfo::SyncDetails(DataSync& theSync)
 			mZombatarData.clear();
 			mZombatarCreatedBefore = 0;
 		}
+
+		try
+		{
+			uint8_t aSeenPuffTip = 0;
+			theSync.SyncUInt8(aSeenPuffTip);
+			mSeenPuffTip = aSeenPuffTip ? 1 : 0;
+		}
+		catch (DataReaderException&)
+		{
+			mSeenPuffTip = 0;
+		}
 		return;
 	}
 
@@ -212,6 +223,7 @@ void PlayerInfo::SyncDetails(DataSync& theSync)
 	uint8_t aZombatarCreatedBefore = mZombatarCreatedBefore ? 1 : 0;
 	theSync.SyncUInt8(aZombatarCreatedBefore);
 	mZombatarCreatedBefore = aZombatarCreatedBefore;
+	theSync.SyncUInt8(mSeenPuffTip);
 }
 
 void PlayerInfo::LoadDetails()
@@ -298,6 +310,7 @@ void PlayerInfo::Reset()
 	mZombatarHeadCount = 0;
 	mZombatarData.clear();
 	mZombatarCreatedBefore = 0;
+	mSeenPuffTip = 0;
 }
 
 void PlayerInfo::AddCoins(int theAmount)

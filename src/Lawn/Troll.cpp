@@ -1,7 +1,9 @@
 #include "Troll.h"
 #include "Board.h"
+#include "GridItem.h"
 #include "Plant.h"
 #include "Zombie.h"
+#include "System/PlayerInfo.h"
 #include "../LawnApp.h"
 
 static constexpr int DAVE_TIP_TIME = 600;
@@ -13,12 +15,14 @@ static const char* const DAVE_TIP_TEXT =
 static void StartDaveTip(Board* theBoard)
 {
 	LawnApp* aApp = theBoard->mApp;
-	if (theBoard->mDaveTipState != 0 || aApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF ||
+	if (aApp->mPlayerInfo->mSeenPuffTip || theBoard->mDaveTipState != 0 || aApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF ||
 		theBoard->mBoardFadeOutCounter >= 0 || theBoard->mNextSurvivalStageCounter > 0)
 		return;
 
 	aApp->CrazyDaveEnter();
 	theBoard->mDaveTipState = DAVE_TIP_TIME;
+	aApp->mPlayerInfo->mSeenPuffTip = 1;  // once per player, not once per level
+	aApp->mPlayerInfo->SaveDetails();
 }
 
 bool TrollDaveTipShowing(const Board* theBoard)
@@ -194,4 +198,17 @@ void TrollGarlicBitten(Board* theBoard, Plant* theGarlic)
 
 	if (aMovedAny)
 		theBoard->mApp->PlayFoley(FoleyType::FOLEY_YUCK);
+}
+
+void TrollPlantShoveled(Board* theBoard, int theCol, int theRow)
+{
+	// The shovel tutorial goes on to bowl over these very tiles, and a grave already fills its own
+	if (theBoard->mApp->mGameScene != GameScenes::SCENE_PLAYING || theBoard->mTutorialState != TutorialState::TUTORIAL_OFF ||
+		theBoard->GetGraveStoneAt(theCol, theRow))
+		return;
+
+	GridItem* aCrater = theBoard->GetCraterAt(theCol, theRow);
+	if (!aCrater)
+		aCrater = theBoard->AddACrater(theCol, theRow);
+	aCrater->mGridItemCounter = 18000;  // like a doom-shroom's: three minutes
 }
